@@ -1,220 +1,172 @@
-import React, { useCallback, useEffect, useRef, useState } from "react";
-import { Alert, FlatList, Pressable, View } from "react-native";
-import { Text } from "@/components/ui/Text";
-import { Feather } from "@react-native-vector-icons/feather";
-import { useFocusEffect, useNavigation } from "@react-navigation/native";
-import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
-import type { NavigationProp, ParamListBase } from "@react-navigation/native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
+import {
+  Alert,
+  FlatList,
+  Pressable,
+  RefreshControl,
+  StyleSheet,
+  View,
+} from 'react-native';
+import { useFocusEffect, useNavigation } from '@react-navigation/native';
+import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import type { NavigationProp, ParamListBase } from '@react-navigation/native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { useSharedHeaderNavigation } from "@/components/header";
-import { BouncingDotsLoader, ProductImageWithPlaceholder } from "@/components/ui";
-import { useCartSummary } from "@/features/cart";
-import { useCartStore } from "@/features/cart/store/cart.store";
-import { StoreProductsHeader } from "@/features/product/components/StoreProductsHeader";
-import { productService } from "@/features/product/services/product.service";
-import { getProductImageUrl, isHealthcareProduct } from "@/features/product/utils/productDisplay";
-import { navigateToSharedRoute } from "@/navigation/navigateShared";
-import type { OrdersStackParamList } from "@/types/navigation.types";
-import { colors } from "@/theme";
-import { toCustomerMessage } from "@/utils/customerMessage";
+import {
+  BrandHeader,
+  useBrandHeaderScroll,
+  useSharedHeaderNavigation,
+} from '@/components/header';
+import { BouncingDotsLoader } from '@/components/ui';
+import { Text } from '@/components/ui/Text';
+import { useCartSummary } from '@/features/cart';
+import { useCartStore } from '@/features/cart/store/cart.store';
+import { productService } from '@/features/product/services/product.service';
+import { navigateToSharedRoute } from '@/navigation/navigateShared';
+import { TAB_BAR_HEIGHT } from '@/navigation/tabBar/PillflyTabBar';
+import type { OrdersStackParamList } from '@/types/navigation.types';
+import { toCustomerMessage } from '@/utils/customerMessage';
 
-import { listCustomerOrders } from "../api/order.api";
-import type { CustomerOrder, OrderItem } from "../types/order.types";
-import { canReorderOrder, formatOrderPlacedOn, formatOrderStatusLabel } from "../utils/orderDisplay";
+import { listCustomerOrders } from '../api/order.api';
+import { ActiveOrderCard, PastOrderCard } from '../components/OrderCards';
+import { OrderFilterChips } from '../components/OrderFilterChips';
+import type { CustomerOrder } from '../types/order.types';
+import {
+  ORDER_FILTERS,
+  countActiveOrders,
+  splitOrders,
+  type OrderFilter,
+} from '../utils/orderList';
 import {
   planOrdersRefresh,
   shouldShowOrdersFullScreenLoader,
   type OrdersRefreshKind,
-} from "../utils/orderRefresh";
-import { prepareReorder, type ReorderAddition } from "../utils/reorderAvailability";
+} from '../utils/orderRefresh';
+import {
+  prepareReorder,
+  type ReorderAddition,
+} from '../utils/reorderAvailability';
 
-const VISIBLE_TITLES = 2;
-const VISIBLE_IMAGES = 3;
-const TAB_BAR_SCROLL_PADDING = 96;
+const PAGE_BG = '#F3F7F8';
+const INK = '#10263B';
+const MUTED = '#6E7F8D';
 
-function appendOrders(current: CustomerOrder[], next: CustomerOrder[]): CustomerOrder[] {
-  const seen = new Set(current.map((order) => order.id));
-  return [...current, ...next.filter((order) => !seen.has(order.id))];
-}
-
-function errorMessage(error: unknown): string {
-  return toCustomerMessage(error);
-}
-
-function itemImage(item: OrderItem): string | undefined {
-  const product = productService.getProductById(item.productId);
-  if (!product) {
-    return undefined;
-  }
-
-  if (isHealthcareProduct(product)) {
-    return (
-      product.variants.find((variant) => variant.id === item.variantId)?.images[0]?.url ??
-      getProductImageUrl(product)
-    );
-  }
-
-  return getProductImageUrl(product);
-}
-
-function titlePreview(items: OrderItem[]): { titles: string[]; extra: number } {
-  const shown = items.slice(0, VISIBLE_TITLES);
-  return {
-    titles: shown.map((item) => item.title),
-    extra: Math.max(0, items.length - shown.length),
-  };
+function appendOrders(
+  current: CustomerOrder[],
+  next: CustomerOrder[],
+): CustomerOrder[] {
+  const seen = new Set(current.map(order => order.id));
+  return [...current, ...next.filter(order => !seen.has(order.id))];
 }
 
 function applyReorderAdditions(additions: readonly ReorderAddition[]): void {
   for (const line of additions) {
     const existing = useCartStore
       .getState()
-      .items.some((item) => item.productId === line.productId && item.variantId === line.variantId);
+      .items.some(
+        item =>
+          item.productId === line.productId &&
+          item.variantId === line.variantId,
+      );
     if (existing) {
       continue;
     }
 
     useCartStore.getState().addItem(line.productId, line.variantId);
-    useCartStore.getState().setQuantity(line.productId, line.quantity, line.variantId);
+    useCartStore
+      .getState()
+      .setQuantity(line.productId, line.quantity, line.variantId);
   }
 }
 
-function OrderCard({
-  order,
-  onPress,
-  onReorder,
-  reorderDisabled,
-  reordering,
-}: {
-  order: CustomerOrder;
-  onPress: () => void;
-  onReorder: () => void;
-  reorderDisabled: boolean;
-  reordering: boolean;
-}) {
-  const images = order.items.slice(0, VISIBLE_IMAGES);
-  const preview = titlePreview(order.items);
-
-  return (
-    <View className="mx-4 mb-4">
-      <View className="z-10 -mb-2.5 ml-3 self-start rounded-md border border-pillfly-line bg-pillfly-background px-2 py-1">
-        <Text className="text-[11px] font-semibold text-pillfly-muted">
-          {formatOrderStatusLabel(order.status)}
-        </Text>
-      </View>
-
-      <View className="rounded-2xl border border-pillfly-line bg-pillfly-surface px-3 pb-3 pt-4">
-        <Pressable accessibilityRole="button" onPress={onPress} className="active:opacity-90">
-          <View className="flex-row items-center justify-between gap-3">
-            <Text className="flex-1 text-[15px] font-semibold text-pillfly-ink" numberOfLines={1}>
-              {order.shippingAddress.recipientName}
-            </Text>
-            <Feather name="chevron-right" size={18} color={colors.textSecondary} />
-          </View>
-
-          <View className="mt-3 flex-row gap-2">
-            {images.map((item) => (
-              <View
-                key={`${item.productId}:${item.variantId}`}
-                className="h-14 w-14 items-center justify-center overflow-hidden rounded-lg border border-pillfly-line bg-pillfly-surface"
-              >
-                <ProductImageWithPlaceholder uri={itemImage(item)} className="h-full w-full" />
-              </View>
-            ))}
-          </View>
-
-          <View className="mt-3 gap-1">
-            {preview.titles.map((title, index) => (
-              <View key={`${order.id}-title-${index}`} className="flex-row items-start gap-1.5">
-                <Text className="text-[13px] leading-5 text-pillfly-ink">{"\u2022"}</Text>
-                <Text
-                  className="min-w-0 flex-1 text-[13px] leading-5 text-pillfly-ink"
-                  numberOfLines={1}
-                >
-                  {title}
-                </Text>
-              </View>
-            ))}
-            {preview.extra > 0 ? (
-              <Text className="pl-4 text-[12px] text-pillfly-muted">+ {preview.extra} more</Text>
-            ) : null}
-          </View>
-        </Pressable>
-
-        <View className="mt-3 flex-row items-center justify-between border-t border-pillfly-line pt-3">
-          <Text className="text-[13px] text-pillfly-ink">Placed On {formatOrderPlacedOn(order.createdAt)}</Text>
-          {canReorderOrder(order.status) ? (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={`Reorder ${order.shippingAddress.recipientName}`}
-              accessibilityState={{ disabled: reorderDisabled }}
-              disabled={reorderDisabled}
-              onPress={onReorder}
-              className={`rounded-lg bg-pillfly-primary px-4 py-2 ${
-                reorderDisabled ? "opacity-60" : "active:opacity-90"
-              }`}
-            >
-              <Text className="text-[13px] font-bold text-white">{reordering ? "Checking..." : "Reorder"}</Text>
-            </Pressable>
-          ) : null}
-        </View>
-      </View>
-    </View>
-  );
+function emptyCopy(filter: OrderFilter): { title: string; body: string } {
+  if (filter === 'all') {
+    return {
+      title: 'No orders yet',
+      body: 'Medicines you order will show up here.',
+    };
+  }
+  const label =
+    ORDER_FILTERS.find(item => item.key === filter)?.label.toLowerCase() ?? '';
+  return {
+    title: `No ${label} orders`,
+    body: 'Try another filter to see your other orders.',
+  };
 }
 
+/** Penpot "05 – My Orders". */
 export function OrdersScreen() {
-  const navigation = useNavigation<NativeStackNavigationProp<OrdersStackParamList>>();
+  const navigation =
+    useNavigation<NativeStackNavigationProp<OrdersStackParamList>>();
   const insets = useSafeAreaInsets();
   const { lineCount } = useCartSummary();
   const { onPressSearch, onPressCart } = useSharedHeaderNavigation(
     navigation as unknown as NavigationProp<ParamListBase>,
   );
+  const { onHeaderLayout, statusBarCover } = useBrandHeaderScroll();
   const [orders, setOrders] = useState<CustomerOrder[]>([]);
+  const [filter, setFilter] = useState<OrderFilter>('all');
   const [reorderingId, setReorderingId] = useState<string | null>(null);
   const [cursor, setCursor] = useState<string | undefined>();
-  const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
+  const [status, setStatus] = useState<'loading' | 'ready' | 'error'>(
+    'loading',
+  );
   const [loadingMore, setLoadingMore] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [catalogTick, setCatalogTick] = useState(0);
-  const [refreshKind, setRefreshKind] = useState<OrdersRefreshKind>("initial");
+  const [refreshKind, setRefreshKind] = useState<OrdersRefreshKind>('initial');
   const skipNextFocusRefresh = useRef(true);
 
-  const load = useCallback((kind: OrdersRefreshKind = "initial", nextCursor?: string) => {
-    const plan = planOrdersRefresh(kind, nextCursor);
-    setRefreshKind(kind);
+  const load = useCallback(
+    (kind: OrdersRefreshKind = 'initial', nextCursor?: string) => {
+      const plan = planOrdersRefresh(kind, nextCursor);
+      setRefreshKind(kind);
 
-    if (plan.loadingMore) {
-      setLoadingMore(true);
-    } else if (plan.fullScreenLoader) {
-      setStatus("loading");
-    }
+      if (plan.loadingMore) {
+        setLoadingMore(true);
+      } else if (plan.fullScreenLoader) {
+        setStatus('loading');
+      }
 
-    return listCustomerOrders(plan.cursor ? { cursor: plan.cursor } : {})
-      .then((page) => {
-        setOrders((current) => (plan.replaceList ? page.data : appendOrders(current, page.data)));
-        setCursor(page.nextCursor);
-        setStatus("ready");
-        setError(null);
-        const productIds = page.data.flatMap((order) => order.items.map((item) => item.productId));
-        void productService.ensureProductsByIds(productIds).then(() => {
-          setCatalogTick((current) => current + 1);
+      return listCustomerOrders(plan.cursor ? { cursor: plan.cursor } : {})
+        .then(page => {
+          setOrders(current =>
+            plan.replaceList ? page.data : appendOrders(current, page.data),
+          );
+          setCursor(page.nextCursor);
+          setStatus('ready');
+          setError(null);
+          // Product photos come from the catalog; redraw once they have loaded.
+          const productIds = page.data.flatMap(order =>
+            order.items.map(item => item.productId),
+          );
+          productService
+            .ensureProductsByIds(productIds)
+            .then(() => setCatalogTick(current => current + 1))
+            .catch(() => undefined);
+        })
+        .catch((caught: unknown) => {
+          setError(toCustomerMessage(caught));
+          if (plan.fullScreenLoader) {
+            setStatus('error');
+          }
+        })
+        .finally(() => {
+          setLoadingMore(false);
         });
-      })
-      .catch((caught: unknown) => {
-        setError(errorMessage(caught));
-        if (plan.fullScreenLoader) {
-          setStatus("error");
-        }
-      })
-      .finally(() => {
-        setLoadingMore(false);
-      });
-  }, []);
+    },
+    [],
+  );
 
   useEffect(() => {
-    load("initial");
+    load('initial');
   }, [load]);
 
   useFocusEffect(
@@ -223,14 +175,24 @@ export function OrdersScreen() {
         skipNextFocusRefresh.current = false;
         return;
       }
-
-      void load("focus");
+      load('focus');
     }, [load]),
   );
 
+  const onRefresh = useCallback(() => {
+    setRefreshing(true);
+    load('focus').finally(() => setRefreshing(false));
+  }, [load]);
+
   const openCart = useCallback(() => {
-    navigateToSharedRoute(navigation as NavigationProp<ParamListBase>, "Cart");
+    navigateToSharedRoute(navigation as NavigationProp<ParamListBase>, 'Cart');
   }, [navigation]);
+
+  const openOrder = useCallback(
+    (order: CustomerOrder) =>
+      navigation.navigate('OrderDetail', { orderId: order.id }),
+    [navigation],
+  );
 
   const onReorder = useCallback(
     (order: CustomerOrder) => {
@@ -242,12 +204,12 @@ export function OrdersScreen() {
       const items = order.items;
       setTimeout(() => {
         prepareReorder(items, useCartStore.getState().items)
-          .then((plan) => {
+          .then(plan => {
             applyReorderAdditions(plan.additions);
             if (plan.notices.length > 0) {
-              Alert.alert("Reorder", plan.notices.join("\n"), [
+              Alert.alert('Reorder', plan.notices.join('\n'), [
                 {
-                  text: "OK",
+                  text: 'OK',
                   onPress: () => {
                     if (plan.openCart) {
                       openCart();
@@ -263,7 +225,10 @@ export function OrdersScreen() {
             }
           })
           .catch(() => {
-            Alert.alert("Reorder", "Couldn't check these items. Nothing was added.");
+            Alert.alert(
+              'Reorder',
+              "Couldn't check these items. Nothing was added.",
+            );
           })
           .finally(() => {
             setReorderingId(null);
@@ -273,81 +238,135 @@ export function OrdersScreen() {
     [openCart, reorderingId],
   );
 
-  const header = (
-    <StoreProductsHeader
-      title="Orders"
-      cartBadgeCount={lineCount}
-      onPressSearch={onPressSearch}
-      onPressCart={onPressCart}
-    />
+  const activeCount = useMemo(() => countActiveOrders(orders), [orders]);
+  const { active, past } = useMemo(
+    () => splitOrders(orders, filter),
+    [orders, filter],
   );
 
-  if (shouldShowOrdersFullScreenLoader(status, refreshKind)) {
+  const header = (
+    <BrandHeader
+      onLayout={onHeaderLayout}
+      title="My Orders"
+      cartCount={lineCount}
+      onPressSearch={onPressSearch}
+      onPressCart={onPressCart}
+    >
+      <View style={styles.chips}>
+        <OrderFilterChips
+          value={filter}
+          onChange={setFilter}
+          activeCount={activeCount}
+        />
+      </View>
+    </BrandHeader>
+  );
+
+  if (
+    shouldShowOrdersFullScreenLoader(status, refreshKind) ||
+    status === 'error'
+  ) {
     return (
-      <View className="flex-1 bg-pillfly-background">
+      <View style={styles.screen}>
         {header}
-        <BouncingDotsLoader />
+        {status === 'error' ? (
+          <View style={styles.center}>
+            <Text style={styles.errorText}>{error}</Text>
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => load('initial')}
+              className="active:opacity-80"
+              style={styles.retry}
+            >
+              <Text style={styles.retryText}>Retry</Text>
+            </Pressable>
+          </View>
+        ) : (
+          <BouncingDotsLoader />
+        )}
+        {statusBarCover}
       </View>
     );
   }
 
-  if (status === "error") {
-    return (
-      <View className="flex-1 bg-pillfly-background">
-        {header}
-        <View className="flex-1 items-center justify-center px-8">
-          <Text className="text-center text-[16px] text-pillfly-ink">{error}</Text>
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => load("initial")}
-            className="mt-4 rounded-xl bg-pillfly-primary px-5 py-3 active:opacity-90"
-          >
-            <Text className="text-[15px] font-bold text-white">Retry</Text>
-          </Pressable>
-        </View>
-      </View>
-    );
-  }
+  const empty = emptyCopy(filter);
 
   return (
-    <View className="flex-1 bg-pillfly-background">
-      {header}
+    <View style={styles.screen}>
       <FlatList
-        className="flex-1"
-        contentContainerClassName={orders.length === 0 ? "flex-1" : "pt-4"}
-        contentContainerStyle={{ paddingBottom: insets.bottom + TAB_BAR_SCROLL_PADDING }}
-        data={orders}
-        extraData={catalogTick}
-        keyExtractor={(order) => order.id}
-        ListEmptyComponent={
-          <View className="flex-1 items-center justify-center px-8">
-            <Text className="text-[18px] font-bold text-pillfly-ink">No orders yet</Text>
-          </View>
+        data={past}
+        extraData={`${catalogTick}:${reorderingId ?? ''}`}
+        keyExtractor={order => order.id}
+        showsVerticalScrollIndicator={false}
+        overScrollMode="never"
+        contentContainerStyle={{
+          paddingBottom: TAB_BAR_HEIGHT + insets.bottom + 24,
+        }}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={onRefresh}
+            colors={['#215597']}
+          />
+        }
+        ListHeaderComponent={
+          <>
+            {header}
+            {active.length > 0 ? (
+              <View style={styles.section}>
+                <Text style={styles.sectionLabel}>
+                  {active.length === 1 ? 'ACTIVE ORDER' : 'ACTIVE ORDERS'}
+                </Text>
+                {active.map(order => (
+                  <View key={order.id} style={styles.cardGap}>
+                    <ActiveOrderCard
+                      order={order}
+                      onOpen={() => openOrder(order)}
+                    />
+                  </View>
+                ))}
+              </View>
+            ) : null}
+            {past.length > 0 ? (
+              <Text style={[styles.sectionLabel, styles.pastLabel]}>
+                {filter === 'all' ? 'PAST ORDERS' : 'ORDERS'}
+              </Text>
+            ) : null}
+          </>
         }
         renderItem={({ item }) => (
-          <OrderCard
-            order={item}
-            onPress={() => navigation.navigate("OrderDetail", { orderId: item.id })}
-            reorderDisabled={reorderingId != null}
-            reordering={reorderingId === item.id}
-            onReorder={() => onReorder(item)}
-          />
+          <View style={styles.pastItem}>
+            <PastOrderCard
+              order={item}
+              onOpen={() => openOrder(item)}
+              onReorder={() => onReorder(item)}
+              reorderDisabled={reorderingId != null}
+              reordering={reorderingId === item.id}
+            />
+          </View>
         )}
+        ListEmptyComponent={
+          active.length === 0 ? (
+            <View style={styles.empty}>
+              <Text style={styles.emptyTitle}>{empty.title}</Text>
+              <Text style={styles.emptyBody}>{empty.body}</Text>
+            </View>
+          ) : null
+        }
         ListFooterComponent={
           cursor || error ? (
-            <View className="px-4 pb-4">
-              {error ? <Text className="mb-3 text-[13px] text-pillfly-ink">{error}</Text> : null}
+            <View style={styles.footer}>
+              {error ? <Text style={styles.footerError}>{error}</Text> : null}
               {cursor ? (
                 <Pressable
                   accessibilityRole="button"
                   disabled={loadingMore}
-                  onPress={() => load("more", cursor)}
-                  className={`items-center rounded-xl border border-pillfly-line bg-pillfly-surface px-4 py-3 ${
-                    loadingMore ? "opacity-60" : "active:opacity-90"
-                  }`}
+                  onPress={() => load('more', cursor)}
+                  className={loadingMore ? undefined : 'active:opacity-80'}
+                  style={[styles.more, loadingMore && styles.moreBusy]}
                 >
-                  <Text className="text-[14px] font-bold text-pillfly-ink">
-                    {loadingMore ? "Loading more..." : "Load more"}
+                  <Text style={styles.moreText}>
+                    {loadingMore ? 'Loading more…' : 'Load more orders'}
                   </Text>
                 </Pressable>
               ) : null}
@@ -355,6 +374,115 @@ export function OrdersScreen() {
           ) : null
         }
       />
+      {statusBarCover}
     </View>
   );
 }
+
+// Design (390 wide): gradient header to y 172 with chips at 120; "ACTIVE ORDER" at 192,
+// card 9 below; "PAST ORDERS" 24 under it; past cards 14 apart.
+const styles = StyleSheet.create({
+  screen: {
+    flex: 1,
+    backgroundColor: PAGE_BG,
+  },
+  chips: {
+    marginTop: 16,
+  },
+  section: {
+    marginTop: 20,
+    paddingHorizontal: 20,
+  },
+  sectionLabel: {
+    color: MUTED,
+    fontSize: 12,
+    lineHeight: 15,
+    fontWeight: '700',
+    letterSpacing: 1,
+  },
+  pastLabel: {
+    marginTop: 24,
+    marginBottom: 9,
+    paddingHorizontal: 20,
+  },
+  cardGap: {
+    marginTop: 9,
+  },
+  pastItem: {
+    marginBottom: 14,
+    paddingHorizontal: 20,
+  },
+  empty: {
+    marginTop: 64,
+    paddingHorizontal: 32,
+    alignItems: 'center',
+  },
+  emptyTitle: {
+    color: INK,
+    fontSize: 18,
+    lineHeight: 23,
+    fontWeight: '800',
+    textAlign: 'center',
+  },
+  emptyBody: {
+    marginTop: 6,
+    color: MUTED,
+    fontSize: 14,
+    lineHeight: 19,
+    textAlign: 'center',
+  },
+  center: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 32,
+  },
+  errorText: {
+    color: INK,
+    fontSize: 15,
+    lineHeight: 20,
+    textAlign: 'center',
+  },
+  retry: {
+    marginTop: 16,
+    height: 40,
+    paddingHorizontal: 22,
+    borderRadius: 20,
+    justifyContent: 'center',
+    backgroundColor: '#215597',
+  },
+  retryText: {
+    color: '#FFFFFF',
+    fontSize: 14,
+    lineHeight: 18,
+    fontWeight: '700',
+  },
+  footer: {
+    paddingHorizontal: 20,
+    paddingBottom: 8,
+  },
+  footerError: {
+    marginBottom: 10,
+    color: '#C53B3B',
+    fontSize: 13,
+    lineHeight: 17,
+  },
+  more: {
+    height: 44,
+    borderRadius: 22,
+    borderWidth: 1,
+    borderColor: '#D6E2EC',
+    backgroundColor: '#FFFFFF',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  moreBusy: {
+    opacity: 0.6,
+  },
+  moreText: {
+    color: '#215597',
+    fontSize: 14,
+    lineHeight: 18,
+    fontWeight: '700',
+  },
+});
