@@ -1,5 +1,6 @@
 import React from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
+import { Ionicons } from '@react-native-vector-icons/ionicons';
 import { FilePlus, Phone, Upload } from 'lucide-react-native';
 
 import { Text } from '@/components/ui/Text';
@@ -8,13 +9,18 @@ type Props = {
   phoneDisplay: string;
   onPressUpload: () => void;
   onPressCall: () => void;
+  onPressWhatsApp: () => void;
 };
 
-/** Penpot "Prescription Card": add a prescription, or call to order. */
+const WHATSAPP_GREEN = '#25D366';
+const ROUND_BUTTON_HIT_SLOP = 6;
+
+/** Penpot "Prescription Card": add a prescription, or order by phone or WhatsApp. */
 export function PrescriptionCard({
   phoneDisplay,
   onPressUpload,
   onPressCall,
+  onPressWhatsApp,
 }: Props) {
   return (
     <View style={styles.card}>
@@ -65,26 +71,36 @@ export function PrescriptionCard({
 
       <View style={styles.divider} />
 
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={`Call ${phoneDisplay} to order`}
-        onPress={onPressCall}
-        className="active:opacity-80"
-        style={styles.bottom}
-      >
+      <View style={styles.bottom}>
         <Text style={styles.callText}>
-          Or call us to order on{' '}
-          <Text style={styles.callNumber}>{phoneDisplay}</Text>
+          Or order on <Text style={styles.callNumber}>{phoneDisplay}</Text>
         </Text>
-        <View style={styles.callButton}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`Call ${phoneDisplay} to order`}
+          hitSlop={ROUND_BUTTON_HIT_SLOP}
+          onPress={onPressCall}
+          className="active:opacity-80"
+          style={[styles.roundButton, styles.callButton]}
+        >
           <Phone
             size={22}
-            color="#2F6FA6"
+            color="#2F6B99"
             strokeWidth={1.8}
             absoluteStrokeWidth
           />
-        </View>
-      </Pressable>
+        </Pressable>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Order on WhatsApp"
+          hitSlop={ROUND_BUTTON_HIT_SLOP}
+          onPress={onPressWhatsApp}
+          className="active:opacity-80"
+          style={[styles.roundButton, styles.whatsAppButton]}
+        >
+          <Ionicons name="logo-whatsapp" size={22} color={WHATSAPP_GREEN} />
+        </Pressable>
+      </View>
     </View>
   );
 }
@@ -177,14 +193,20 @@ const styles = StyleSheet.create({
     color: '#10263B',
     fontWeight: '700',
   },
-  callButton: {
+  roundButton: {
     width: 38,
     height: 38,
     borderRadius: 19,
     borderWidth: 1,
-    borderColor: 'rgba(47, 111, 166, 0.5)',
     backgroundColor: '#FFFFFF',
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  callButton: {
+    borderColor: 'rgba(47, 107, 153, 0.5)',
+  },
+  whatsAppButton: {
+    marginLeft: 8,
+    borderColor: 'rgba(37, 211, 102, 0.55)',
   },
 });
