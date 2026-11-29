@@ -1,7 +1,7 @@
 import React, { useCallback, useMemo } from 'react';
 import { Animated, Pressable, StyleSheet, View } from 'react-native';
 import LinearGradient from 'react-native-linear-gradient';
-import { Camera, ChevronDown, Navigation, Search, ShoppingCart, Zap } from 'lucide-react-native';
+import { Camera, ChevronDown, Navigation, Search, Zap } from 'lucide-react-native';
 
 import { Text } from '@/components/ui/Text';
 import { isCustomerAddress, type AddressLabel } from '@/features/address/types/address.types';
@@ -11,13 +11,13 @@ import { navigateToSharedRoute } from '@/navigation/navigateShared';
 
 import { HEADER_HIT_SLOP, HOME_HEADER_SCROLL } from '@/components/header/appHeader.constants';
 import type { HomeHeaderProps } from '@/components/header/appHeader.types';
-import { formatCartBadgeCount } from '@/components/header/header.utils';
+import { BRAND_CART_SIZE, BrandCartButton } from '@/components/header/BrandCartButton';
 import { useStatusBarStyle } from '@/components/header/useStatusBarStyle';
 
 // Penpot "01 – Home · Universal (Brand)": top row 16 + 44, search row 16 + 54 + 16.
 const TOP_ROW_HEIGHT = 60;
 const SEARCH_ROW_HEIGHT = 86;
-const CART_SIZE = 44;
+const CART_SIZE = BRAND_CART_SIZE;
 const CART_REVEAL_GAP = 12;
 // Room around the revealed cart so its clip box doesn't cut off the badge,
 // which sits 2px outside the cart's top-right corner.
@@ -173,7 +173,7 @@ export function HomeHeader({
             <Text style={[styles.etaText, { color: colors.text }]}>{HOME_DELIVERY_ETA}</Text>
           </View>
 
-          <CartButton colors={colors} count={cartBadgeCount} onPress={() => go('Cart')} />
+          <BrandCartButton count={cartBadgeCount} onPress={() => go('Cart')} />
         </View>
       </Animated.View>
 
@@ -223,50 +223,10 @@ export function HomeHeader({
             { opacity: cartRevealOpacity, width: cartRevealWidth, marginLeft: cartRevealGap },
           ]}
         >
-          <CartButton colors={colors} count={cartBadgeCount} onPress={() => go('Cart')} />
+          <BrandCartButton count={cartBadgeCount} onPress={() => go('Cart')} />
         </Animated.View>
       </View>
     </View>
-  );
-}
-
-function CartButton({
-  colors,
-  count,
-  onPress,
-}: {
-  colors: typeof HOME_HEADER_COLORS;
-  count: number;
-  onPress: () => void;
-}) {
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={count > 0 ? `Cart, ${count} items` : 'Cart'}
-      hitSlop={HEADER_HIT_SLOP}
-      onPress={onPress}
-      className="active:opacity-80"
-      style={styles.cartHitArea}
-    >
-      <View
-        style={[
-          styles.cart,
-          { backgroundColor: colors.cartBackground, borderColor: colors.cartBorder },
-        ]}
-      >
-        <ShoppingCart size={24} color={colors.cartIcon} strokeWidth={1.8} absoluteStrokeWidth />
-      </View>
-      {count > 0 ? (
-        <LinearGradient
-          colors={[...colors.badgeColors]}
-          start={{ x: 0, y: 1 }}
-          end={{ x: 1, y: 0 }}
-          style={styles.badge}
-        >
-          <Text style={styles.badgeText}>{formatCartBadgeCount(count)}</Text>
-        </LinearGradient>
-      ) : null}
-    </Pressable>
   );
 }
 
@@ -343,37 +303,6 @@ const styles = StyleSheet.create({
   etaText: {
     fontSize: 12,
     lineHeight: 15,
-    fontWeight: '700',
-  },
-  cartHitArea: {
-    width: CART_SIZE,
-    height: CART_SIZE,
-  },
-  cart: {
-    width: CART_SIZE,
-    height: CART_SIZE,
-    borderRadius: CART_SIZE / 2,
-    borderWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  badge: {
-    position: 'absolute',
-    top: -2,
-    right: -2,
-    minWidth: 18,
-    height: 18,
-    paddingHorizontal: 3,
-    borderRadius: 9,
-    borderWidth: 2,
-    borderColor: '#FFFFFF',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  badgeText: {
-    color: '#FFFFFF',
-    fontSize: 10,
-    lineHeight: 12,
     fontWeight: '700',
   },
   searchRow: {

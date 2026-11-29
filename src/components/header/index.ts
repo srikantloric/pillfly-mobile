@@ -1,4 +1,7 @@
 export { AppHeader } from './AppHeader';
+export { BrandCartButton } from './BrandCartButton';
+export { BrandHeader } from './BrandHeader';
+export { useBrandHeaderScroll } from './useBrandHeaderScroll';
 export { formatCartBadgeCount } from './header.utils';
 export { useSharedHeaderNavigation } from './useSharedHeaderNavigation';
 

@@ -26,6 +26,7 @@ describe("mapCatalogCategory", () => {
       }),
     ).toEqual({
       id: "cat_1",
+      slug: base.slug,
       title: "Skin Care",
       description: "Face and body",
       image: { uri: "https://cdn.example.com/skin.jpg" },

@@ -1,52 +1,133 @@
-import React, { useCallback, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  Alert,
   Animated,
   Easing,
   Image,
   Keyboard,
   Pressable,
   ScrollView,
+  StyleSheet,
   View,
   useWindowDimensions,
-  type ImageSourcePropType,
 } from 'react-native';
-import { Text } from '@/components/ui/Text';
-import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
+import { CircleAlert, Lock } from 'lucide-react-native';
 
+import { useStatusBarStyle } from '@/components/header/useStatusBarStyle';
+import { Text, type TextInput } from '@/components/ui/Text';
+import { HelpContactSheet } from '@/features/profile/components';
 import type { AuthStackParamList } from '@/types/navigation.types';
-import { authColors, authSpacing, authTypography } from '@/theme/authTheme';
 
 import { AuthGradientButton } from '../components/AuthGradientButton';
-import { LoginBackground } from '../components/LoginBackground';
-import { DividerTitle, LoginFooter, PhoneInput, TrustedBadge } from '../components/LoginFormParts';
+import { LoginBackdrop } from '../components/LoginBackdrop';
+import { LoginTopBar } from '../components/LoginTopBar';
+import { LoginTrustStrip } from '../components/LoginTrustStrip';
 import { OtpBottomSheet } from '../components/OtpBottomSheet';
+import { PhoneNumberField } from '../components/PhoneNumberField';
 import { useAuth } from '../hooks/useAuth';
-import { useKeyboardHeight } from '../hooks/useKeyboardHeight';
+import { useKeyboardTop } from '../hooks/useKeyboardTop';
+import { LOGIN_ART, LOGIN_COLORS, LOGIN_DESIGN } from '../loginDesign';
 
-const LOGO_SOURCE = require('@/assets/brand/pillfly-logo-gradient.png') as ImageSourcePropType;
-const DOCTOR_SOURCE = require('@/assets/icons/icon_doctor.webp') as ImageSourcePropType;
-
-
-const KEYBOARD_GAP = 20;
+// Space kept between the "Get OTP" button and the keyboard.
+const KEYBOARD_GAP = 16;
+// On short screens the form may start as high as this (design units), keeping the
+// winged kit's top half in view; the kit moves up with it by at most MAX_KIT_LIFT.
+const MIN_FORM_TOP = 150;
+const MAX_KIT_LIFT = 30;
+// Minimum gap above the terms line; it grows to pin the line to the bottom.
+const LEGAL_GAP = 16;
+// Lets the OTP sheet slide away before the number field takes the keyboard.
+const EDIT_FOCUS_DELAY_MS = 260;
 
 type LoginScreenProps = NativeStackScreenProps<AuthStackParamList, 'LoginScreen'>;
 
+// Browsing without an account needs a guest mode the app doesn't have yet.
+function showSkipComingSoon() {
+  Keyboard.dismiss();
+  Alert.alert(
+    'Coming soon',
+    "Browsing without an account isn't ready yet. Log in with your mobile number to continue.",
+    [{ text: 'OK' }],
+    { cancelable: true },
+  );
+}
+
+/**
+ * Penpot "00 – Login": brand sky with the winged kit, then a white form on the clouds.
+ * When the keyboard opens, the clouds and form rise over the kit so "Get OTP" stays
+ * in view. The 6-digit code is asked for in `OtpBottomSheet`.
+ */
 function LoginScreen(_props: LoginScreenProps) {
-  const { width, height } = useWindowDimensions();
+  const { width } = useWindowDimensions();
   const insets = useSafeAreaInsets();
-  const [phone, setPhone] = useState('');
-  const [isKeyboardVisible, setIsKeyboardVisible] = useState(false);
-  const [otpSheetVisible, setOtpSheetVisible] = useState(false);
+  useStatusBarStyle('light-content');
   const { sendOtp, isSubmitting, authError, clearAuthError, otpChallenge } = useAuth();
 
-  const keyboardProgress = useRef(new Animated.Value(0)).current;
-  const formTranslateY = useRef(new Animated.Value(0)).current;
-  const footerHeightRef = useRef(0);
+  const [digits, setDigits] = useState('');
+  const [otpVisible, setOtpVisible] = useState(false);
+  const [helpVisible, setHelpVisible] = useState(false);
+  const [screenHeight, setScreenHeight] = useState(0);
+  const [formHeight, setFormHeight] = useState(0);
+  const [legalHeight, setLegalHeight] = useState(0);
+
+  const phoneRef = useRef<TextInput>(null);
+  const editFocusTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lift = useRef(new Animated.Value(0)).current;
+  // Where "Get OTP" sits inside the scrolling form, for the keyboard lift.
+  const layout = useRef({ formSectionY: 0, ctaY: 0, ctaHeight: 0, scrollY: 0 });
+
+  const scale = width / LOGIN_DESIGN.width;
+  const shift = insets.top - LOGIN_DESIGN.statusBarHeight * scale;
+  const { clouds } = LOGIN_ART;
+  const designFormTop = clouds.y * scale + shift;
+  const minFormTop = MIN_FORM_TOP * scale + shift;
+  const measured = screenHeight > 0 && formHeight > 0 && legalHeight > 0;
+  const formTop = measured
+    ? Math.max(
+        minFormTop,
+        Math.min(designFormTop, screenHeight - (formHeight + LEGAL_GAP + legalHeight)),
+      )
+    : designFormTop;
+  const kitLift = Math.min(MAX_KIT_LIFT * scale, designFormTop - formTop);
+
+  const phoneError = otpVisible ? null : authError;
+
+  useEffect(
+    () => () => {
+      if (editFocusTimer.current) {
+        clearTimeout(editFocusTimer.current);
+      }
+    },
+    [],
+  );
+
+  const animateLift = useCallback(
+    (to: number, duration: number) => {
+      Animated.timing(lift, {
+        toValue: -to,
+        duration,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      }).start();
+    },
+    [lift],
+  );
+
+  useKeyboardTop((keyboardTop, duration) => {
+    if (keyboardTop === null) {
+      animateLift(0, duration);
+      return;
+    }
+    const { formSectionY, ctaY, ctaHeight, scrollY } = layout.current;
+    const ctaBottom = formTop + formSectionY + ctaY + ctaHeight - scrollY;
+    animateLift(Math.max(0, ctaBottom + KEYBOARD_GAP - keyboardTop), duration);
+  }, !otpVisible);
 
   const handlePhoneChange = useCallback(
-    (value: string) => {
-      setPhone(value.replace(/\D/g, '').slice(0, 10));
+    (next: string) => {
+      setDigits(next);
       if (authError) {
         clearAuthError();
       }
@@ -54,198 +135,236 @@ function LoginScreen(_props: LoginScreenProps) {
     [authError, clearAuthError],
   );
 
-  const handleContinue = useCallback(async () => {
+  const handleGetOtp = useCallback(async () => {
+    if (isSubmitting) {
+      return;
+    }
     Keyboard.dismiss();
     try {
-      await sendOtp(phone);
-      setOtpSheetVisible(true);
+      await sendOtp(digits);
+      animateLift(0, 200);
+      setOtpVisible(true);
     } catch {
-      // authError is shown from the store
+      // authError is shown under the field
     }
-  }, [phone, sendOtp]);
+  }, [animateLift, digits, isSubmitting, sendOtp]);
 
-  const handleFooterLayout = useCallback((nextHeight: number) => {
-    if (nextHeight > 0) {
-      footerHeightRef.current = nextHeight;
-    }
-  }, []);
+  const handleCloseOtp = useCallback(() => setOtpVisible(false), []);
 
-  useKeyboardHeight((keyboardHeight, duration) => {
-    const visible = keyboardHeight > 0;
-    const formPaddingBottom = insets.bottom + 8;
-    // Keep footer mounted (fade only) so layout doesn't jump. Lift less so Continue
-    // sits near the keyboard while the invisible footer sits under it.
-    const footerLift = Math.max(0, footerHeightRef.current + formPaddingBottom - KEYBOARD_GAP);
-    const targetTranslate = visible
-      ? -(Math.max(0, keyboardHeight - insets.bottom) - footerLift)
-      : 0;
-    const easing = Easing.out(Easing.ease);
-
-    setIsKeyboardVisible(visible);
-    Animated.parallel([
-      Animated.timing(keyboardProgress, {
-        toValue: visible ? 1 : 0,
-        duration,
-        easing,
-        useNativeDriver: true,
-      }),
-      Animated.timing(formTranslateY, {
-        toValue: targetTranslate,
-        duration,
-        easing,
-        useNativeDriver: true,
-      }),
-    ]).start();
-  });
-
-  const opacity = useMemo(() => {
-    const fade = (closed: number, open: number) =>
-      keyboardProgress.interpolate({ inputRange: [0, 1], outputRange: [closed, open] });
-    return {
-      background: fade(1, 0.32),
-      header: fade(1, 0.72),
-      hero: fade(1, 0.58),
-      heroFrost: fade(0, 0.48),
-      overlay: fade(0, 0.82),
-      formShadow: fade(0.08, 0.22),
-      footer: fade(1, 0),
-    };
-  }, [keyboardProgress]);
-
-  const doctorWidth = Math.min(width * 0.78, 320);
+  const handleEditNumber = useCallback(() => {
+    clearAuthError();
+    setOtpVisible(false);
+    editFocusTimer.current = setTimeout(() => phoneRef.current?.focus(), EDIT_FOCUS_DELAY_MS);
+  }, [clearAuthError]);
 
   return (
-    <SafeAreaView className="flex-1 bg-white" edges={['top', 'bottom']}>
-      <View className="flex-1">
-        <LoginBackground width={width} height={height} containerStyle={{ opacity: opacity.background }} />
-
-        <ScrollView
-          className="flex-1"
-          contentContainerStyle={{ flexGrow: 1, paddingBottom: height * 0.38 }}
-          keyboardShouldPersistTaps="handled"
-          showsVerticalScrollIndicator={false}
-          scrollEnabled={!isKeyboardVisible}
-          bounces={!isKeyboardVisible}
-        >
-          <Animated.View style={{ opacity: opacity.header }}>
-            <View className="items-center px-6" style={{ paddingTop: authSpacing.screenTop + 8 }}>
-              <Image
-                source={LOGO_SOURCE}
-                style={{
-                  width: authSpacing.logoSize,
-                  height: authSpacing.logoSize,
-                }}
-                resizeMode="contain"
-                accessibilityLabel="PillFly logo"
-              />
-              <Text
-                className="font-bold text-pillfly-auth-primary"
-                style={{
-                  fontSize: authTypography.brand,
-                  marginTop: authSpacing.brandTop,
-                }}
-              >
-                PillFly
-              </Text>
-              <Text
-                className="text-center text-pillfly-auth-muted"
-                style={{
-                  fontSize: authTypography.subtitle,
-                  marginTop: authSpacing.subtitleTop,
-                }}
-              >
-                Smart Healthcare, Simplified
-              </Text>
-            </View>
-          </Animated.View>
-
-          <Animated.View
-            className="items-center"
-            style={{
-              marginTop: authSpacing.heroTop,
-              marginBottom: authSpacing.heroBottom,
-              opacity: opacity.hero,
-            }}
-          >
-            <View className="relative items-center justify-end overflow-hidden">
-              <Image
-                source={DOCTOR_SOURCE}
-                style={{
-                  width: doctorWidth,
-                  height: doctorWidth * 1.05,
-                }}
-                resizeMode="contain"
-                accessibilityLabel="Healthcare professional"
-              />
-              <Animated.View
-                pointerEvents="none"
-                className="absolute inset-0 rounded-3xl bg-white"
-                style={{ opacity: opacity.heroFrost }}
-              />
-            </View>
-            <TrustedBadge />
-          </Animated.View>
-        </ScrollView>
-
-        <Animated.View
-          pointerEvents={isKeyboardVisible ? 'auto' : 'none'}
-          className="absolute inset-0 z-10 bg-white"
-          style={{ opacity: opacity.overlay }}
-        >
-          <Pressable className="flex-1" onPress={Keyboard.dismiss} accessibilityLabel="Dismiss keyboard" />
-        </Animated.View>
-
-        <Animated.View
-          className="absolute bottom-0 left-0 right-0 z-20"
-          style={{ transform: [{ translateY: formTranslateY }] }}
-        >
-          <Animated.View
-            className="overflow-hidden rounded-t-[28px] bg-white/95 pt-1"
-            style={{
-              paddingBottom: insets.bottom + 8,
-              shadowColor: authColors.primaryGreen,
-              shadowOffset: { width: 0, height: -8 },
-              shadowOpacity: opacity.formShadow,
-              shadowRadius: 20,
-              elevation: isKeyboardVisible ? 12 : 5,
-            }}
-          >
-            <DividerTitle title="Login to PillFly" />
-
-            <PhoneInput value={phone} onChangeText={handlePhoneChange} />
-
-            {authError && !otpSheetVisible ? (
-              <Text className="mx-6 mt-3 text-[13px] text-pillfly-promo-red">{authError}</Text>
-            ) : null}
-
-            <View style={{ marginTop: authSpacing.sectionVertical }}>
-              <AuthGradientButton
-                label="Continue"
-                onPress={handleContinue}
-                disabled={phone.length < 10}
-                busy={isSubmitting}
-              />
-            </View>
-
-            <Animated.View
-              pointerEvents={isKeyboardVisible ? 'none' : 'auto'}
-              style={{ opacity: opacity.footer }}
-              onLayout={(event) => handleFooterLayout(event.nativeEvent.layout.height)}
-            >
-              <LoginFooter />
-            </Animated.View>
-          </Animated.View>
-        </Animated.View>
-
-        <OtpBottomSheet
-          visible={otpSheetVisible}
-          mobile={otpChallenge?.mobile ?? phone}
-          onClose={() => setOtpSheetVisible(false)}
-          onVerified={() => setOtpSheetVisible(false)}
+    <View
+      style={styles.screen}
+      onLayout={event => setScreenHeight(event.nativeEvent.layout.height)}
+    >
+      <View
+        style={StyleSheet.absoluteFill}
+        accessibilityElementsHidden={otpVisible}
+        importantForAccessibility={otpVisible ? 'no-hide-descendants' : 'auto'}
+      >
+        <LoginBackdrop width={width} topInset={insets.top} kitLift={kitLift} />
+        {/* Tapping the sky closes the keyboard. */}
+        <Pressable style={StyleSheet.absoluteFill} onPress={Keyboard.dismiss} accessible={false} />
+        <LoginTopBar
+          top={insets.top + 12}
+          onPressHelp={() => setHelpVisible(true)}
+          onPressSkip={showSkipComingSoon}
         />
+
+        <Animated.View style={[styles.sheet, { top: formTop, transform: [{ translateY: lift }] }]}>
+          <ScrollView
+            bounces={false}
+            overScrollMode="never"
+            keyboardShouldPersistTaps="handled"
+            showsVerticalScrollIndicator={false}
+            scrollEventThrottle={16}
+            onScroll={event => {
+              layout.current.scrollY = event.nativeEvent.contentOffset.y;
+            }}
+            contentContainerStyle={styles.sheetContent}
+          >
+            <View onLayout={event => setFormHeight(event.nativeEvent.layout.height)}>
+              <Image
+                source={clouds.image}
+                resizeMode="stretch"
+                style={{ width, height: clouds.height * scale }}
+                accessible={false}
+              />
+              <View
+                style={[styles.form, { marginTop: -clouds.formOverlap * scale }]}
+                onLayout={event => {
+                  layout.current.formSectionY = event.nativeEvent.layout.y;
+                }}
+              >
+                <Text style={styles.title} accessibilityRole="header">
+                  Login or Sign up
+                </Text>
+                <Text style={styles.subtitle}>Genuine medicines, delivered in 30 minutes</Text>
+
+                <View style={styles.field}>
+                  <PhoneNumberField
+                    ref={phoneRef}
+                    digits={digits}
+                    onChangeDigits={handlePhoneChange}
+                    onSubmit={handleGetOtp}
+                    invalid={Boolean(phoneError)}
+                    editable={!isSubmitting}
+                  />
+                </View>
+
+                {phoneError ? (
+                  <View style={styles.hint}>
+                    <CircleAlert size={13} color={LOGIN_COLORS.error} strokeWidth={2.2} />
+                    <Text
+                      style={[styles.hintText, styles.hintError]}
+                      accessibilityLiveRegion="polite"
+                    >
+                      {phoneError}
+                    </Text>
+                  </View>
+                ) : (
+                  <View style={styles.hint}>
+                    <Lock size={13} color={LOGIN_COLORS.muted} strokeWidth={2.2} />
+                    <Text style={styles.hintText}>We'll send a 6-digit OTP by SMS to verify</Text>
+                  </View>
+                )}
+
+                <View
+                  style={styles.cta}
+                  onLayout={event => {
+                    layout.current.ctaY = event.nativeEvent.layout.y;
+                    layout.current.ctaHeight = event.nativeEvent.layout.height;
+                  }}
+                >
+                  <AuthGradientButton
+                    label="Get OTP"
+                    onPress={handleGetOtp}
+                    busy={isSubmitting && !otpVisible}
+                  />
+                </View>
+
+                <View style={styles.trust}>
+                  <LoginTrustStrip />
+                </View>
+              </View>
+            </View>
+
+            <View style={styles.legalGap} />
+            <View
+              style={[styles.legal, { paddingBottom: Math.max(insets.bottom, 12) + 14 }]}
+              onLayout={event => setLegalHeight(event.nativeEvent.layout.height)}
+            >
+              <Text style={styles.legalText}>
+                {/* Non-breaking spaces keep each link on one line. */}
+                By continuing, you agree to our{' '}
+                <Text style={styles.legalLink}>{'Terms\u00A0of\u00A0Service'}</Text> and{' '}
+                <Text style={styles.legalLink}>{'Privacy\u00A0Policy'}</Text>
+              </Text>
+            </View>
+          </ScrollView>
+        </Animated.View>
       </View>
-    </SafeAreaView>
+
+      <OtpBottomSheet
+        visible={otpVisible}
+        mobile={otpChallenge?.mobile ?? digits}
+        onClose={handleCloseOtp}
+        onEditNumber={handleEditNumber}
+      />
+      <HelpContactSheet visible={helpVisible} onClose={() => setHelpVisible(false)} />
+    </View>
   );
 }
+
+// Design (390 × 844): title 404, field label 488, field 496, hint 566, button 598,
+// trust strip 676, terms 782.
+const styles = StyleSheet.create({
+  screen: {
+    flex: 1,
+    backgroundColor: LOGIN_COLORS.white,
+  },
+  sheet: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+  },
+  sheetContent: {
+    flexGrow: 1,
+  },
+  form: {
+    paddingHorizontal: 24,
+    backgroundColor: LOGIN_COLORS.white,
+  },
+  title: {
+    color: LOGIN_COLORS.ink,
+    fontSize: 24,
+    lineHeight: 29,
+    fontWeight: '800',
+    letterSpacing: -0.3,
+  },
+  subtitle: {
+    marginTop: 7,
+    color: LOGIN_COLORS.muted,
+    fontSize: 14,
+    lineHeight: 20,
+    fontWeight: '500',
+  },
+  field: {
+    marginTop: 27,
+  },
+  hint: {
+    marginTop: 12,
+    minHeight: 18,
+    paddingLeft: 2,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  hintText: {
+    flexShrink: 1,
+    color: LOGIN_COLORS.muted,
+    fontSize: 12.5,
+    lineHeight: 15,
+    fontWeight: '500',
+  },
+  hintError: {
+    color: LOGIN_COLORS.error,
+    fontWeight: '600',
+  },
+  cta: {
+    marginTop: 14,
+  },
+  trust: {
+    marginTop: 22,
+  },
+  legalGap: {
+    flexGrow: 1,
+    minHeight: LEGAL_GAP,
+    backgroundColor: LOGIN_COLORS.white,
+  },
+  legal: {
+    paddingHorizontal: 50,
+    alignItems: 'center',
+    backgroundColor: LOGIN_COLORS.white,
+  },
+  legalText: {
+    color: LOGIN_COLORS.muted,
+    fontSize: 12,
+    lineHeight: 18,
+    fontWeight: '500',
+    textAlign: 'center',
+  },
+  legalLink: {
+    color: LOGIN_COLORS.brandBlue,
+    fontWeight: '700',
+    textDecorationLine: 'underline',
+  },
+});
 
 export default LoginScreen;

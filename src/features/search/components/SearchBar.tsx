@@ -12,6 +12,7 @@ type Props = {
   onBack: () => void;
   onClear?: () => void;
   onSubmit?: () => void;
+  onPressCamera?: () => void;
   placeholder?: string;
   autoFocus?: boolean;
 };
@@ -22,6 +23,7 @@ export function SearchBar({
   onBack,
   onClear,
   onSubmit,
+  onPressCamera,
   placeholder = "Search for Medicines/Healthcare...",
   autoFocus = false,
 }: Props) {
@@ -83,9 +85,10 @@ export function SearchBar({
 
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel="Search with camera"
+        accessibilityLabel="Take a photo of your prescription"
         hitSlop={HEADER_HIT_SLOP}
-        onPress={() => {}}
+        onPress={onPressCamera}
+        disabled={!onPressCamera}
         className="h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-pillfly-line active:opacity-80"
       >
         <Feather name="camera" size={20} color={colors.textSecondary} />

@@ -1,71 +1,86 @@
 import React from 'react';
-import { ActivityIndicator, Pressable } from 'react-native';
-import { Text } from '@/components/ui/Text';
+import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 import LinearGradient from 'react-native-linear-gradient';
-import { Feather } from '@react-native-vector-icons/feather';
+import { ArrowRight } from 'lucide-react-native';
 
-import { authColors, authRadii, authSpacing, authTypography } from '@/theme/authTheme';
+import { Text } from '@/components/ui/Text';
+
+import { usePressed } from '../hooks/usePressed';
+import { LOGIN_COLORS, LOGIN_GRADIENT } from '../loginDesign';
 
 type Props = {
   label: string;
   onPress: () => void;
-  disabled?: boolean;
+  /** Shows a spinner and ignores presses. */
   busy?: boolean;
 };
 
-export function AuthGradientButton({ label, onPress, disabled, busy }: Props) {
-  const isDisabled = disabled || busy;
-
+/** Penpot "CTA · Get OTP" / "CTA · Verify": brand gradient, label centred, arrow on the right. */
+export function AuthGradientButton({ label, onPress, busy = false }: Props) {
+  const [pressed, pressHandlers] = usePressed();
   return (
     <Pressable
       onPress={onPress}
-      disabled={isDisabled}
+      {...pressHandlers}
+      disabled={busy}
       accessibilityRole="button"
       accessibilityLabel={label}
-      accessibilityState={{ disabled: isDisabled, busy }}
-      className="mx-6 overflow-hidden"
-      style={({ pressed }) => [
-        {
-          borderRadius: authRadii.button,
-          opacity: isDisabled ? 0.6 : 1,
-          transform: [{ scale: pressed && !isDisabled ? 0.98 : 1 }],
-        },
-        {
-          shadowColor: authColors.primaryGreen,
-          shadowOffset: { width: 0, height: 4 },
-          shadowOpacity: 0.18,
-          shadowRadius: 8,
-          elevation: 4,
-        },
-      ]}
+      accessibilityState={{ busy, disabled: busy }}
+      style={[styles.button, pressed && !busy && styles.pressed]}
     >
       <LinearGradient
-        colors={[authColors.gradientStart, authColors.gradientEnd]}
+        colors={[...LOGIN_GRADIENT.colors]}
+        locations={[...LOGIN_GRADIENT.locations]}
         start={{ x: 0, y: 0.5 }}
         end={{ x: 1, y: 0.5 }}
-        style={{
-          height: authSpacing.buttonHeight,
-          borderRadius: authRadii.button,
-          flexDirection: 'row',
-          alignItems: 'center',
-          justifyContent: 'center',
-          paddingHorizontal: authSpacing.screenHorizontal,
-        }}
+        style={styles.fill}
       >
         {busy ? (
-          <ActivityIndicator color={authColors.white} />
+          <ActivityIndicator color={LOGIN_COLORS.white} />
         ) : (
-          <>
-            <Text
-              className="flex-1 text-center font-bold text-white"
-              style={{ fontSize: authTypography.button }}
-            >
-              {label}
-            </Text>
-            <Feather name="arrow-right" size={20} color={authColors.white} />
-          </>
+          <Text style={styles.label} numberOfLines={1}>
+            {label}
+          </Text>
         )}
+        <View style={styles.arrow}>
+          <ArrowRight size={18} color={LOGIN_COLORS.white} strokeWidth={2.4} />
+        </View>
       </LinearGradient>
     </Pressable>
   );
 }
+
+const styles = StyleSheet.create({
+  button: {
+    height: 56,
+    borderRadius: 16,
+    boxShadow: '0px 10px 22px rgba(33, 85, 151, 0.28)',
+  },
+  pressed: {
+    transform: [{ scale: 0.985 }],
+  },
+  fill: {
+    flex: 1,
+    borderRadius: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 56,
+  },
+  label: {
+    color: LOGIN_COLORS.white,
+    fontSize: 16,
+    lineHeight: 20,
+    fontWeight: '700',
+  },
+  arrow: {
+    position: 'absolute',
+    top: 10,
+    right: 10,
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: 'rgba(255, 255, 255, 0.18)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+});

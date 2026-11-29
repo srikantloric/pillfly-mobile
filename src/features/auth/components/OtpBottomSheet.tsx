@@ -1,272 +1,669 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Animated,
+  BackHandler,
   Easing,
   Keyboard,
-  Modal,
+  Platform,
   Pressable,
+  StyleSheet,
   View,
 } from 'react-native';
-import { Text, TextInput } from '@/components/ui/Text';
+import LinearGradient from 'react-native-linear-gradient';
+import Svg, { Path, Rect } from 'react-native-svg';
+import { Clock, Pencil, RotateCw, ShieldCheck, X } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { Text, TextInput } from '@/components/ui/Text';
+
 import { useAuth } from '../hooks/useAuth';
-import { useKeyboardHeight } from '../hooks/useKeyboardHeight';
+import { useKeyboardTop } from '../hooks/useKeyboardTop';
+import { usePressed } from '../hooks/usePressed';
 import {
-  authColors,
-  authRadii,
-  authSpacing,
-  authTypography,
-} from '@/theme/authTheme';
+  LOGIN_COLORS,
+  LOGIN_ERROR_RING,
+  LOGIN_FOCUS_RING,
+  LOGIN_ICON_TINT,
+  OTP_LENGTH,
+  OTP_RESEND_SECONDS,
+} from '../loginDesign';
+import { formatMobileForDisplay } from '../utils/phoneValidation';
 import { AuthGradientButton } from './AuthGradientButton';
 
-const SHEET_ANIM_MS = 260;
-const OTP_LENGTH = 6;
+const OPEN_MS = 280;
+const CLOSE_MS = 220;
+// Far enough to hide the sheet before it has been measured.
+const DEFAULT_SHEET_HEIGHT = 720;
 
 type Props = {
   visible: boolean;
   mobile: string;
   onClose: () => void;
-  onVerified: () => void;
+  /** "Edit": go back to the number field. */
+  onEditNumber: () => void;
 };
 
-function formatMobile(mobile: string): string {
-  if (mobile.length !== 10) {
-    return `+91 ${mobile}`;
-  }
-  return `+91 ${mobile.slice(0, 5)} ${mobile.slice(5)}`;
+/** Phone with "…" on its screen (Penpot "icon / phoneOtp"). */
+function PhoneCodeIcon() {
+  return (
+    <Svg width={26} height={26} viewBox="0 0 24 24" fill="none">
+      <Rect
+        x={5}
+        y={2}
+        width={14}
+        height={20}
+        rx={2.3}
+        stroke={LOGIN_COLORS.brandBlue}
+        strokeWidth={1.75}
+      />
+      <Path
+        d="M12 18h.01M9 9.5h.01M12 9.5h.01M15 9.5h.01"
+        stroke={LOGIN_COLORS.brandBlue}
+        strokeWidth={2.2}
+        strokeLinecap="round"
+      />
+    </Svg>
+  );
 }
 
-export function OtpBottomSheet({ visible, mobile, onClose, onVerified }: Props) {
+/** Seconds left until `seconds` after the latest `runKey` change; holds while inactive. */
+function useCountdown(seconds: number, runKey: number, active: boolean): number {
+  const [left, setLeft] = useState(seconds);
+
+  useEffect(() => {
+    if (!active) {
+      return undefined;
+    }
+    const endsAt = Date.now() + seconds * 1000;
+    setLeft(seconds);
+    const id = setInterval(() => {
+      const next = Math.max(0, Math.ceil((endsAt - Date.now()) / 1000));
+      setLeft(next);
+      if (next === 0) {
+        clearInterval(id);
+      }
+    }, 250);
+    return () => clearInterval(id);
+  }, [active, runKey, seconds]);
+
+  return left;
+}
+
+function formatClock(totalSeconds: number): string {
+  const minutes = Math.floor(totalSeconds / 60);
+  const seconds = totalSeconds % 60;
+  return `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
+}
+
+/** Blinking bar in the box the next digit goes into. */
+function Caret() {
+  const blink = useRef(new Animated.Value(1)).current;
+
+  useEffect(() => {
+    const animation = Animated.loop(
+      Animated.sequence([
+        Animated.timing(blink, { toValue: 0, duration: 80, delay: 450, useNativeDriver: true }),
+        Animated.timing(blink, { toValue: 1, duration: 80, delay: 450, useNativeDriver: true }),
+      ]),
+    );
+    animation.start();
+    return () => animation.stop();
+  }, [blink]);
+
+  return <Animated.View style={[styles.caret, { opacity: blink }]} />;
+}
+
+/**
+ * Penpot "00 – Login · OTP": sheet over a dark scrim asking for the 6-digit code. Drawn
+ * inside the login screen rather than as a Modal so the keyboard maths match the screen.
+ * Typing the sixth digit verifies straight away; "Verify & Continue" retries.
+ */
+export function OtpBottomSheet({ visible, mobile, onClose, onEditNumber }: Props) {
   const insets = useSafeAreaInsets();
   const { isSubmitting, authError, verifyOtp, resendOtp, clearAuthError } = useAuth();
-  const [otp, setOtp] = useState('');
-  const [keyboardHeight, setKeyboardHeight] = useState(0);
-  const [isInputFocused, setIsInputFocused] = useState(false);
-  const overlay = useRef(new Animated.Value(0)).current;
-  const sheetY = useRef(new Animated.Value(40)).current;
-  const inputRef = useRef<TextInput>(null);
 
-  const activeIndex = Math.min(otp.length, OTP_LENGTH - 1);
+  const [mounted, setMounted] = useState(visible);
+  const [otp, setOtp] = useState('');
+  const [localError, setLocalError] = useState<string | null>(null);
+  const [focused, setFocused] = useState(false);
+  const [resendKey, setResendKey] = useState(0);
+  const [closePressed, closePress] = usePressed();
+  const [editPressed, editPress] = usePressed();
+  const [resendPressed, resendPress] = usePressed();
+  const [sheetHeight, setSheetHeight] = useState(DEFAULT_SHEET_HEIGHT);
+
+  const containerHeightRef = useRef(0);
+  const keyboardTopRef = useRef<number | null>(null);
+  const inputRef = useRef<TextInput>(null);
+  const progress = useRef(new Animated.Value(0)).current;
+  const keyboardLift = useRef(new Animated.Value(0)).current;
+
+  const secondsLeft = useCountdown(OTP_RESEND_SECONDS, resendKey, visible);
+  const error = localError ?? authError;
 
   useEffect(() => {
     if (!visible) {
       return;
     }
-
+    setMounted(true);
     setOtp('');
-    setIsInputFocused(false);
-    overlay.setValue(0);
-    sheetY.setValue(48);
-
-    Animated.parallel([
-      Animated.timing(overlay, {
-        toValue: 1,
-        duration: SHEET_ANIM_MS,
-        easing: Easing.out(Easing.ease),
-        useNativeDriver: true,
-      }),
-      Animated.timing(sheetY, {
-        toValue: 0,
-        duration: SHEET_ANIM_MS,
-        easing: Easing.out(Easing.cubic),
-        useNativeDriver: true,
-      }),
-    ]).start(() => {
-      inputRef.current?.focus();
+    setLocalError(null);
+    setResendKey(key => key + 1);
+    Animated.timing(progress, {
+      toValue: 1,
+      duration: OPEN_MS,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: true,
+    }).start(({ finished }) => {
+      if (finished) {
+        inputRef.current?.focus();
+      }
     });
-  }, [overlay, sheetY, visible]);
+  }, [progress, visible]);
 
   useEffect(() => {
-    if (!visible) {
-      setKeyboardHeight(0);
-      setIsInputFocused(false);
+    if (visible || !mounted) {
+      return;
     }
-  }, [visible]);
-  useKeyboardHeight(setKeyboardHeight, visible);
-
-  const handleChangeOtp = useCallback(
-    (value: string) => {
-      setOtp(value.replace(/\D/g, '').slice(0, OTP_LENGTH));
-      if (authError) {
-        clearAuthError();
+    inputRef.current?.blur();
+    Animated.timing(progress, {
+      toValue: 0,
+      duration: CLOSE_MS,
+      easing: Easing.in(Easing.cubic),
+      useNativeDriver: true,
+    }).start(({ finished }) => {
+      if (finished) {
+        setMounted(false);
       }
+    });
+  }, [mounted, progress, visible]);
+
+  // Re-run when the keyboard moves and once the container has been measured: the
+  // keyboard can report in before the first layout.
+  const applyKeyboardLift = useCallback(
+    (duration: number) => {
+      const containerHeight = containerHeightRef.current;
+      const keyboardTop = keyboardTopRef.current;
+      // The sheet's bottom padding already clears the navigation bar, which the keyboard covers.
+      const lift =
+        keyboardTop === null || !containerHeight
+          ? 0
+          : Math.max(0, containerHeight - keyboardTop - insets.bottom);
+      Animated.timing(keyboardLift, {
+        toValue: -lift,
+        duration,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      }).start();
     },
-    [authError, clearAuthError],
+    [insets.bottom, keyboardLift],
   );
+
+  useKeyboardTop((keyboardTop, duration) => {
+    keyboardTopRef.current = keyboardTop;
+    applyKeyboardLift(duration);
+  }, mounted);
+
+  // After Back hides the keyboard on Android the input stays focused, and focus() on a
+  // focused input does nothing; blur first so the keyboard comes back.
+  const showKeyboard = useCallback(() => {
+    const input = inputRef.current;
+    if (!input) {
+      return;
+    }
+    if (input.isFocused() && !Keyboard.isVisible()) {
+      input.blur();
+      setTimeout(() => inputRef.current?.focus(), 50);
+    } else {
+      input.focus();
+    }
+  }, []);
 
   const handleClose = useCallback(() => {
     if (isSubmitting) {
       return;
     }
-    Keyboard.dismiss();
     clearAuthError();
     onClose();
   }, [clearAuthError, isSubmitting, onClose]);
 
-  const handleVerify = useCallback(async () => {
-    Keyboard.dismiss();
-    try {
-      await verifyOtp(otp);
-      onVerified();
-    } catch {
-      setOtp('');
+  const handleEdit = useCallback(() => {
+    if (isSubmitting) {
+      return;
     }
-  }, [onVerified, otp, verifyOtp]);
+    onEditNumber();
+  }, [isSubmitting, onEditNumber]);
+
+  useEffect(() => {
+    if (!visible) {
+      return undefined;
+    }
+    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+      handleClose();
+      return true;
+    });
+    return () => subscription.remove();
+  }, [handleClose, visible]);
+
+  const verify = useCallback(
+    async (code: string) => {
+      try {
+        await verifyOtp(code);
+        // Signed in: the app switches to the home screen.
+      } catch {
+        setOtp('');
+        showKeyboard();
+      }
+    },
+    [showKeyboard, verifyOtp],
+  );
+
+  const handleChangeOtp = useCallback(
+    (value: string) => {
+      const next = value.replace(/\D/g, '').slice(0, OTP_LENGTH);
+      setOtp(next);
+      setLocalError(null);
+      if (authError) {
+        clearAuthError();
+      }
+      if (next.length === OTP_LENGTH && !isSubmitting) {
+        verify(next);
+      }
+    },
+    [authError, clearAuthError, isSubmitting, verify],
+  );
+
+  const handleVerifyPress = useCallback(() => {
+    if (otp.length < OTP_LENGTH) {
+      setLocalError('Enter the 6-digit code');
+      showKeyboard();
+      return;
+    }
+    verify(otp);
+  }, [otp, showKeyboard, verify]);
 
   const handleResend = useCallback(async () => {
     setOtp('');
+    setLocalError(null);
     try {
       await resendOtp();
+      setResendKey(key => key + 1);
     } catch {
-      // authError is shown from the store
+      // authError is shown under the boxes
     }
-  }, [resendOtp]);
+    showKeyboard();
+  }, [resendOtp, showKeyboard]);
 
-  const focusOtpInput = useCallback(() => {
-    inputRef.current?.focus();
-  }, []);
+  const sheetTransform = useMemo(
+    () => [
+      {
+        translateY: Animated.add(
+          progress.interpolate({ inputRange: [0, 1], outputRange: [sheetHeight + 24, 0] }),
+          keyboardLift,
+        ),
+      },
+    ],
+    [keyboardLift, progress, sheetHeight],
+  );
 
-  const sheetPaddingBottom = Math.max(insets.bottom, 12) + (keyboardHeight > 0 ? 8 : 16);
+  if (!mounted) {
+    return null;
+  }
+
+  const activeIndex = Math.min(otp.length, OTP_LENGTH - 1);
 
   return (
-    <Modal
-      visible={visible}
-      transparent
-      animationType="none"
-      statusBarTranslucent
-      onRequestClose={handleClose}
+    <View
+      style={StyleSheet.absoluteFill}
+      pointerEvents={visible ? 'auto' : 'none'}
+      accessibilityViewIsModal
+      onLayout={event => {
+        containerHeightRef.current = event.nativeEvent.layout.height;
+        applyKeyboardLift(0);
+      }}
     >
-      <View className="flex-1 justify-end">
-        <Animated.View
-          pointerEvents="none"
-          className="absolute inset-0 bg-black"
-          style={{ opacity: overlay.interpolate({ inputRange: [0, 1], outputRange: [0, 0.45] }) }}
-        />
+      <Animated.View style={[StyleSheet.absoluteFill, styles.scrim, { opacity: progress }]}>
         <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Dismiss OTP"
-          className="flex-1"
+          style={StyleSheet.absoluteFill}
           onPress={handleClose}
+          accessibilityRole="button"
+          accessibilityLabel="Close"
         />
+      </Animated.View>
 
-        <Animated.View
-          className="overflow-hidden rounded-t-[28px] bg-white"
-          style={{
-            transform: [{ translateY: sheetY }],
-            paddingBottom: sheetPaddingBottom,
-            marginBottom: keyboardHeight > 0 ? Math.max(0, keyboardHeight - insets.bottom) : 0,
-            shadowColor: authColors.primaryGreen,
-            shadowOffset: { width: 0, height: -8 },
-            shadowOpacity: 0.16,
-            shadowRadius: 20,
-            elevation: 18,
-          }}
-        >
-          <View className="items-center pt-3 pb-1">
-            <View className="h-1.5 w-12 rounded-full bg-slate-200" />
-          </View>
+      <Animated.View
+        onLayout={event => setSheetHeight(event.nativeEvent.layout.height)}
+        style={[
+          styles.sheet,
+          { paddingBottom: Math.max(insets.bottom, 12) + 16, transform: sheetTransform },
+        ]}
+      >
+        <View style={styles.grabber} />
 
-          <Text
-            className="px-6 pt-3 font-bold text-pillfly-auth-ink"
-            style={{ fontSize: 22 }}
+        <View style={styles.headerRow}>
+          <LinearGradient
+            colors={LOGIN_ICON_TINT}
+            start={{ x: 0, y: 1 }}
+            end={{ x: 1, y: 0 }}
+            style={styles.icon}
           >
-            Enter OTP
-          </Text>
-          <Text
-            className="mt-1 px-6 text-pillfly-auth-muted"
-            style={{ fontSize: authTypography.subtitle }}
-          >
-            We sent a 6-digit code to {formatMobile(mobile)}
-          </Text>
-
+            <PhoneCodeIcon />
+          </LinearGradient>
           <Pressable
+            onPress={handleClose}
+            {...closePress}
+            hitSlop={8}
             accessibilityRole="button"
-            accessibilityLabel="One-time password"
-            onPress={focusOtpInput}
-            className="relative mt-5 flex-row items-center justify-between px-6"
+            accessibilityLabel="Close"
+            style={[styles.close, closePressed && styles.closePressed]}
           >
-            {Array.from({ length: OTP_LENGTH }, (_, index) => {
-              const digit = otp[index] ?? '';
-              const isActive = isInputFocused && index === activeIndex;
-
-              return (
-                <View
-                  key={`otp-box-${index}`}
-                  pointerEvents="none"
-                  className="items-center justify-center bg-white"
-                  style={{
-                    width: 48,
-                    height: authSpacing.inputHeight,
-                    borderRadius: authRadii.input,
-                    borderWidth: isActive ? 2 : 1,
-                    borderColor: isActive ? authColors.primaryGreen : authColors.lightGreen,
-                  }}
-                >
-                  <Text
-                    className="font-bold text-pillfly-auth-ink"
-                    style={{ fontSize: 22 }}
-                  >
-                    {digit}
-                  </Text>
-                </View>
-              );
-            })}
-
-            <TextInput
-              ref={inputRef}
-              value={otp}
-              onChangeText={handleChangeOtp}
-              onFocus={() => setIsInputFocused(true)}
-              onBlur={() => setIsInputFocused(false)}
-              keyboardType="number-pad"
-              textContentType="oneTimeCode"
-              autoComplete="one-time-code"
-              maxLength={OTP_LENGTH}
-              editable={!isSubmitting}
-              caretHidden
-              style={{
-                position: 'absolute',
-                top: 0,
-                right: 24,
-                bottom: 0,
-                left: 24,
-                opacity: 0.01,
-                color: 'transparent',
-              }}
-              accessibilityLabel="One-time password"
-            />
+            <X size={16} color={LOGIN_COLORS.muted} strokeWidth={2.2} />
           </Pressable>
+        </View>
 
-          {authError ? (
-            <Text className="mx-6 mt-3 text-[13px] text-pillfly-promo-red">{authError}</Text>
-          ) : null}
-
-          <View style={{ marginTop: authSpacing.sectionVertical }}>
-            <AuthGradientButton
-              label="Verify OTP"
-              onPress={handleVerify}
-              disabled={otp.length !== OTP_LENGTH}
-              busy={isSubmitting}
-            />
-          </View>
-
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Resend OTP"
-            onPress={handleResend}
-            disabled={isSubmitting}
-            className="mt-4 items-center py-3 active:opacity-70"
-          >
-            <Text
-              className="font-semibold text-pillfly-auth-primary"
-              style={{ fontSize: authTypography.footerLinks }}
+        <View style={styles.body}>
+          <Text style={styles.title} accessibilityRole="header">
+            Verify your number
+          </Text>
+          <Text style={styles.subtitle}>Enter the 6-digit code we sent to</Text>
+          <View style={styles.numberRow}>
+            <Text style={styles.number}>{formatMobileForDisplay(mobile)}</Text>
+            <Pressable
+              onPress={handleEdit}
+              {...editPress}
+              hitSlop={8}
+              accessibilityRole="button"
+              accessibilityLabel="Edit mobile number"
+              style={[styles.edit, editPressed && styles.editPressed]}
             >
-              Resend OTP
-            </Text>
-          </Pressable>
-        </Animated.View>
-      </View>
-    </Modal>
+              <Pencil size={11} color={LOGIN_COLORS.teal} strokeWidth={2.4} />
+              <Text style={styles.editLabel}>Edit</Text>
+            </Pressable>
+          </View>
+        </View>
+
+        <Pressable onPress={showKeyboard} accessible={false} style={styles.boxes}>
+          {Array.from({ length: OTP_LENGTH }, (_, index) => {
+            const digit = otp[index] ?? '';
+            const active = focused && index === activeIndex;
+            return (
+              <View
+                key={index}
+                style={[
+                  styles.box,
+                  active && styles.boxActive,
+                  error ? styles.boxError : null,
+                  active && { boxShadow: error ? LOGIN_ERROR_RING : LOGIN_FOCUS_RING },
+                ]}
+              >
+                {digit ? (
+                  <Text style={styles.digit}>{digit}</Text>
+                ) : active ? (
+                  <Caret />
+                ) : null}
+              </View>
+            );
+          })}
+
+          <TextInput
+            ref={inputRef}
+            value={otp}
+            onChangeText={handleChangeOtp}
+            onFocus={() => setFocused(true)}
+            onBlur={() => setFocused(false)}
+            keyboardType="number-pad"
+            textContentType="oneTimeCode"
+            autoComplete={Platform.OS === 'android' ? 'sms-otp' : 'one-time-code'}
+            maxLength={OTP_LENGTH}
+            editable={!isSubmitting}
+            caretHidden
+            accessibilityLabel="6-digit code"
+            style={styles.hiddenInput}
+          />
+        </Pressable>
+
+        {error ? (
+          <Text style={styles.error} accessibilityLiveRegion="polite">
+            {error}
+          </Text>
+        ) : null}
+
+        <View style={styles.resendRow}>
+          {secondsLeft > 0 ? (
+            <>
+              <Clock size={14} color={LOGIN_COLORS.muted} strokeWidth={2.2} />
+              <Text style={styles.resendText}>
+                Resend OTP in <Text style={styles.resendStrong}>{formatClock(secondsLeft)}</Text>
+              </Text>
+            </>
+          ) : (
+            <Pressable
+              onPress={handleResend}
+              {...resendPress}
+              disabled={isSubmitting}
+              hitSlop={10}
+              accessibilityRole="button"
+              accessibilityLabel="Resend OTP"
+              style={[styles.resendButton, resendPressed && styles.resendPressed]}
+            >
+              <RotateCw size={14} color={LOGIN_COLORS.brandBlue} strokeWidth={2.2} />
+              <Text style={styles.resendText}>
+                Didn't get it? <Text style={styles.resendStrong}>Resend OTP</Text>
+              </Text>
+            </Pressable>
+          )}
+        </View>
+
+        <View style={styles.cta}>
+          <AuthGradientButton label="Verify & Continue" onPress={handleVerifyPress} busy={isSubmitting} />
+        </View>
+
+        <View style={styles.secureNote}>
+          <ShieldCheck size={14} color={LOGIN_COLORS.brandTeal} strokeWidth={2.2} />
+          <Text style={styles.secureText}>Your number is safe with us. We never share it.</Text>
+        </View>
+      </Animated.View>
+    </View>
   );
 }
+
+// Design (390 wide, sheet from y 396): grabber 10, icon 28, title 96, OTP boxes 192,
+// resend 268, button 310, note 386.
+const styles = StyleSheet.create({
+  scrim: {
+    backgroundColor: LOGIN_COLORS.scrim,
+  },
+  sheet: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
+    backgroundColor: LOGIN_COLORS.white,
+    boxShadow: '0px -8px 28px rgba(11, 36, 66, 0.18)',
+  },
+  grabber: {
+    alignSelf: 'center',
+    width: 40,
+    height: 5,
+    marginTop: 10,
+    borderRadius: 3,
+    backgroundColor: LOGIN_COLORS.divider,
+  },
+  headerRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    marginTop: 13,
+    paddingHorizontal: 24,
+  },
+  icon: {
+    width: 52,
+    height: 52,
+    borderRadius: 26,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  close: {
+    width: 32,
+    height: 32,
+    marginTop: -4,
+    borderRadius: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: LOGIN_COLORS.closeFill,
+  },
+  closePressed: {
+    backgroundColor: LOGIN_COLORS.divider,
+  },
+  body: {
+    marginTop: 16,
+    paddingHorizontal: 24,
+  },
+  title: {
+    color: LOGIN_COLORS.ink,
+    fontSize: 22,
+    lineHeight: 27,
+    fontWeight: '800',
+    letterSpacing: -0.3,
+  },
+  subtitle: {
+    marginTop: 5,
+    color: LOGIN_COLORS.muted,
+    fontSize: 14,
+    lineHeight: 18,
+    fontWeight: '500',
+  },
+  numberRow: {
+    marginTop: 4,
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+  },
+  number: {
+    marginRight: 10,
+    color: LOGIN_COLORS.ink,
+    fontSize: 15,
+    lineHeight: 22,
+    fontWeight: '700',
+  },
+  edit: {
+    height: 22,
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingLeft: 8,
+    paddingRight: 10,
+    borderRadius: 11,
+    backgroundColor: LOGIN_COLORS.mint,
+  },
+  editPressed: {
+    backgroundColor: '#CDE9E2',
+  },
+  editLabel: {
+    marginLeft: 4,
+    color: LOGIN_COLORS.teal,
+    fontSize: 12,
+    lineHeight: 15,
+    fontWeight: '700',
+  },
+  boxes: {
+    marginTop: 20,
+    paddingHorizontal: 20,
+    flexDirection: 'row',
+    gap: 10,
+  },
+  box: {
+    flex: 1,
+    maxWidth: 58,
+    height: 58,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: LOGIN_COLORS.fieldBorder,
+    backgroundColor: LOGIN_COLORS.otpBox,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  boxActive: {
+    borderWidth: 2,
+    borderColor: LOGIN_COLORS.teal,
+    backgroundColor: LOGIN_COLORS.white,
+  },
+  boxError: {
+    borderColor: LOGIN_COLORS.error,
+  },
+  digit: {
+    color: LOGIN_COLORS.ink,
+    fontSize: 22,
+    lineHeight: 27,
+    fontWeight: '800',
+  },
+  caret: {
+    width: 2,
+    height: 24,
+    borderRadius: 1,
+    backgroundColor: LOGIN_COLORS.brandBlue,
+  },
+  // Receives the typing; the boxes show it. Tiny so its own text never shows through.
+  hiddenInput: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    width: 1,
+    height: 1,
+    opacity: 0,
+    color: 'transparent',
+  },
+  error: {
+    marginTop: 12,
+    paddingHorizontal: 24,
+    color: LOGIN_COLORS.error,
+    fontSize: 13,
+    lineHeight: 17,
+    fontWeight: '600',
+  },
+  resendRow: {
+    marginTop: 18,
+    minHeight: 20,
+    paddingHorizontal: 24,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  resendButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  resendPressed: {
+    opacity: 0.6,
+  },
+  resendText: {
+    color: LOGIN_COLORS.muted,
+    fontSize: 13,
+    lineHeight: 16,
+    fontWeight: '500',
+  },
+  resendStrong: {
+    color: LOGIN_COLORS.brandBlue,
+    fontWeight: '700',
+  },
+  cta: {
+    marginTop: 22,
+    paddingHorizontal: 24,
+  },
+  secureNote: {
+    marginTop: 20,
+    paddingHorizontal: 24,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  secureText: {
+    flexShrink: 1,
+    color: LOGIN_COLORS.muted,
+    fontSize: 12,
+    lineHeight: 15,
+    fontWeight: '500',
+  },
+});
