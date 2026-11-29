@@ -118,6 +118,10 @@ export function SearchHomeScreen({ navigation }: Props) {
     [navigation],
   );
 
+  const onPressCamera = useCallback(() => {
+    getAppStackNavigation(navigation).navigate("UploadPrescription", { openSource: true });
+  }, [navigation]);
+
   const hasSuggestions = keywordSuggestions.length > 0 || productSuggestions.length > 0;
 
   const suggestionsContent = (
@@ -311,6 +315,7 @@ export function SearchHomeScreen({ navigation }: Props) {
         onBack={onBack}
         onClear={onClear}
         onSubmit={onSubmit}
+        onPressCamera={onPressCamera}
       />
 
       {isSearching ? suggestionsContent : discoveryContent}

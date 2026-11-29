@@ -10,7 +10,7 @@ import { SearchBar, SearchHitCard } from "@/features/search/components";
 import { PrimaryButton } from "@/components/ui";
 import { useCartSummary } from "@/features/cart";
 import { useProductSearch } from "@/features/product/hooks/useProductSearch";
-import { navigateToSharedRoute } from "@/navigation/navigateShared";
+import { getAppStackNavigation, navigateToSharedRoute } from "@/navigation/navigateShared";
 import type { ProductSearchHit } from "@/features/product/types/storeProduct";
 import type { SearchStackParamList } from "@/types/navigation.types";
 import { colors } from "@/theme";
@@ -58,6 +58,10 @@ export function SearchResultsScreen({ navigation, route }: Props) {
   );
 
   const onBack = useCallback(() => navigation.goBack(), [navigation]);
+
+  const onPressCamera = useCallback(() => {
+    getAppStackNavigation(navigation).navigate("UploadPrescription", { openSource: true });
+  }, [navigation]);
 
   const onViewCart = useCallback(() => {
     navigateToSharedRoute(navigation, "Cart");
@@ -118,6 +122,7 @@ export function SearchResultsScreen({ navigation, route }: Props) {
         onBack={onBack}
         onClear={() => setQuery("")}
         onSubmit={() => goToResults(query)}
+        onPressCamera={onPressCamera}
       />
 
       <FlatList
