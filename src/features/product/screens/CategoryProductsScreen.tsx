@@ -1,5 +1,6 @@
 import React, { useCallback, useMemo } from "react";
-import { ActivityIndicator, FlatList, Text, View, useWindowDimensions } from "react-native";
+import { ActivityIndicator, FlatList, View, useWindowDimensions } from "react-native";
+import { Text } from "@/components/ui/Text";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 

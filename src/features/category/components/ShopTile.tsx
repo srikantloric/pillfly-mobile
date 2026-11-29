@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { Image, Text, View, type ImageSourcePropType } from 'react-native';
+import { Image, View, type ImageSourcePropType } from 'react-native';
+import { Text } from '@/components/ui/Text';
 
 function isRemoteUriSource(icon: ImageSourcePropType): icon is { uri: string } {
   return (

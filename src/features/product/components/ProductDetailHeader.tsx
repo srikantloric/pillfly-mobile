@@ -1,5 +1,6 @@
 import React, { memo } from "react";
-import { Animated, Pressable, StyleSheet, Text, View } from "react-native";
+import { Animated, Pressable, StyleSheet, View } from "react-native";
+import { Text } from "@/components/ui/Text";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Feather } from "@react-native-vector-icons/feather";
 
@@ -10,6 +11,7 @@ import {
   HEADER_ICON_SLOT_CLASS,
 } from "@/components/header/appHeader.constants";
 import { formatCartBadgeCount } from "@/components/header/header.utils";
+import { useStatusBarStyle } from "@/components/header/useStatusBarStyle";
 import { OutlineButton, PrimaryButton } from "@/components/ui";
 import type { Product } from "@/features/product/types/product";
 import {
@@ -57,6 +59,7 @@ export const ProductDetailHeader = memo(function ProductDetailHeader({
   selectedSalePrice,
 }: Props) {
   const insets = useSafeAreaInsets();
+  useStatusBarStyle("dark-content");
   const showBadge = cartBadgeCount > 0;
   const pricing = product ? getProductPricing(product) : null;
   const inStock = selectedInStock ?? (product ? isProductInStock(product) : true);

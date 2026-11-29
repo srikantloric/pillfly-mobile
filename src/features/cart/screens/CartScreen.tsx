@@ -1,5 +1,6 @@
 import React, { useCallback, useRef, useState } from "react";
-import { Alert, Pressable, ScrollView, Text, View } from "react-native";
+import { Alert, Pressable, ScrollView, View } from "react-native";
+import { Text } from "@/components/ui/Text";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { useFocusEffect, type NavigationProp, type ParamListBase } from "@react-navigation/native";
 

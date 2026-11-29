@@ -1,5 +1,6 @@
 import React, { memo } from 'react';
-import { Text, View } from 'react-native';
+import { View } from 'react-native';
+import { Text } from '@/components/ui/Text';
 import { MaterialIcons } from '@react-native-vector-icons/material-icons';
 
 import { offerColors } from './offer.styles';

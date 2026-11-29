@@ -4,6 +4,7 @@ import { Feather } from "@react-native-vector-icons/feather";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { HEADER_HIT_SLOP } from "@/components/header/appHeader.constants";
+import { useStatusBarStyle } from "@/components/header/useStatusBarStyle";
 import { colors } from "@/theme";
 
 const SHOW_CART_SAVE_FOR_LATER = false;
@@ -16,6 +17,7 @@ type Props = {
 
 export function CartHeader({ onPressBack, onPressSearch, onPressSaveForLater }: Props) {
   const insets = useSafeAreaInsets();
+  useStatusBarStyle("dark-content");
 
   return (
     <View

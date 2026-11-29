@@ -1,5 +1,6 @@
 import React from "react";
-import { Pressable, TextInput, View } from "react-native";
+import { Pressable, View } from "react-native";
+import { TextInput } from "@/components/ui/Text";
 import { Feather } from "@react-native-vector-icons/feather";
 
 import { HEADER_HIT_SLOP } from "@/components/header/appHeader.constants";

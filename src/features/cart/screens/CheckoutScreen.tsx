@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { Pressable, ScrollView, Text, View } from "react-native";
+import { Pressable, ScrollView, View } from "react-native";
+import { Text } from "@/components/ui/Text";
 import { useNavigation, type NavigationProp, type ParamListBase } from "@react-navigation/native";
 import { Feather } from "@react-native-vector-icons/feather";
 import RazorpayCheckout from "react-native-razorpay";

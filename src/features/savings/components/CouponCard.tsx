@@ -1,5 +1,6 @@
 import React, { memo, useCallback, useState } from 'react';
-import { LayoutChangeEvent, Pressable, Text, View } from 'react-native';
+import { LayoutChangeEvent, Pressable, View } from 'react-native';
+import { Text } from '@/components/ui/Text';
 import { Feather } from '@react-native-vector-icons/feather';
 import Svg, { Line } from 'react-native-svg';
 

@@ -1,5 +1,6 @@
 import React, { memo, useMemo } from "react";
-import { Text, View } from "react-native";
+import { View } from "react-native";
+import { Text } from "@/components/ui/Text";
 
 import { Accordion, BulletList } from "@/components/ui";
 import type { Product } from "@/features/product/types/product";

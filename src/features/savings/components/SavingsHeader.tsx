@@ -1,5 +1,6 @@
 import React, { memo } from 'react';
-import { Animated, Pressable, Text, View } from 'react-native';
+import { Animated, Pressable, View } from 'react-native';
+import { Text } from '@/components/ui/Text';
 import { Feather } from '@react-native-vector-icons/feather';
 import { Octicons } from '@react-native-vector-icons/octicons';
 
@@ -11,6 +12,7 @@ import { homeHeaderStyles } from '@/components/header/appHeader.styles';
 import type { SavingsHeaderProps } from '@/components/header/appHeader.types';
 import { formatCartBadgeCount } from '@/components/header/header.utils';
 import { useSharedHeaderNavigation } from '@/components/header/useSharedHeaderNavigation';
+import { useStatusBarStyle } from '@/components/header/useStatusBarStyle';
 
 export const SavingsHeader = memo(function SavingsHeader({
   scrollY,
@@ -21,6 +23,7 @@ export const SavingsHeader = memo(function SavingsHeader({
   const { onPressProfile, onPressSearch, onPressCart } = useSharedHeaderNavigation(navigation);
   const showBadge = cartBadgeCount > 0;
   const animations = useSavingsHeaderAnimations(scrollY);
+  useStatusBarStyle('light-content');
 
   return (
     <Animated.View

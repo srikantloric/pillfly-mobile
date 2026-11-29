@@ -1,66 +1,70 @@
 import React from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
-import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
-import type { BottomTabBarButtonProps } from '@react-navigation/bottom-tabs';
+import { StyleSheet, View } from 'react-native';
+import { createBottomTabNavigator, type BottomTabBarButtonProps } from '@react-navigation/bottom-tabs';
+import { PlatformPressable } from '@react-navigation/elements';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Feather } from '@react-native-vector-icons/feather';
-import { Ionicons } from '@react-native-vector-icons/ionicons';
-import { MaterialIcons } from '@react-native-vector-icons/material-icons';
+import LinearGradient from 'react-native-linear-gradient';
+import { Archive, House, LayoutGrid, User, type LucideIcon } from 'lucide-react-native';
 
+import { Text } from '@/components/ui/Text';
 import { CategoryScreen } from '@/features/category';
 import { HomeScreen } from '@/features/home';
-import { StoreProductsScreen } from '@/features/product';
-import { colors } from '../theme';
 import type { MainTabParamList } from '../types/navigation.types';
 import { OrdersStackNavigator } from './stacks/OrdersStackNavigator';
 import { ProfileStackNavigator } from './stacks/ProfileStackNavigator';
 
 const Tab = createBottomTabNavigator<MainTabParamList>();
 
-type IconProps = { color: string; size: number; focused: boolean };
+type TabIconProps = { color: string; size: number; focused: boolean };
+type TabLabelProps = { focused: boolean; color: string; children: string };
 
-const ACTIVE = colors.primary;
-const INACTIVE = '#475569';
+// Penpot "Bottom Nav".
+const ACTIVE = '#1F4E96';
+const INACTIVE = '#6E7F8D';
+const INDICATOR_COLORS = ['#1F4E96', '#57B3A0'];
 
-function TabHomeIcon({ color, size, focused }: IconProps) {
-  return <Ionicons name={focused ? 'home' : 'home-outline'} size={size} color={color} />;
+const TAB_BAR_CONTENT_HEIGHT = 64;
+const TAB_BAR_BOTTOM_PADDING = 8;
+
+function createTabIcon(Icon: LucideIcon) {
+  return function TabIcon({ color }: TabIconProps) {
+    return <Icon color={color} size={24} strokeWidth={1.8} />;
+  };
 }
 
-function TabCategoriesIcon({ color, size }: IconProps) {
-  return <Feather name="grid" size={size} color={color} />;
-}
+const TabHomeIcon = createTabIcon(House);
+const TabCategoriesIcon = createTabIcon(LayoutGrid);
+const TabOrdersIcon = createTabIcon(Archive);
+const TabProfileIcon = createTabIcon(User);
 
-function TabOrdersIcon({ color, size }: IconProps) {
-  return <Feather name="package" size={size} color={color} />;
-}
-
-function TabProfileIcon({ color, size }: IconProps) {
-  return <Feather name="user" size={size} color={color} />;
-}
-
-function MedicinesTabButton({ children, onPress, accessibilityState }: BottomTabBarButtonProps) {
-  const focused = accessibilityState?.selected === true;
-
+/** Label plus the gradient pill that marks the active tab. */
+function TabLabel({ focused, color, children }: TabLabelProps) {
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel="Medicines"
-      accessibilityState={accessibilityState}
-      onPress={onPress}
-      style={styles.fabWrap}
-    >
-      <View style={[styles.fab, focused ? styles.fabFocused : null]}>{children}</View>
-    </Pressable>
+    <View style={styles.labelWrap}>
+      <Text style={[styles.tabLabel, focused ? styles.tabLabelActive : null, { color }]}>
+        {children}
+      </Text>
+      {focused ? (
+        <LinearGradient
+          colors={INDICATOR_COLORS}
+          start={{ x: 0, y: 0.5 }}
+          end={{ x: 1, y: 0.5 }}
+          style={styles.indicator}
+        />
+      ) : (
+        <View style={styles.indicatorSpacer} />
+      )}
+    </View>
   );
 }
 
-function MedicinesTabIcon() {
-  return <MaterialIcons name="medication" size={28} color="#FFFFFF" />;
+/** Stock tab button without the Android ripple; the active colour is the only feedback. */
+function TabBarButton(props: BottomTabBarButtonProps) {
+  return <PlatformPressable {...props} pressColor="transparent" />;
 }
 
 export function MainTabNavigator() {
   const insets = useSafeAreaInsets();
-  const bottomPad = Math.max(insets.bottom, 8);
 
   return (
     <Tab.Navigator
@@ -68,40 +72,35 @@ export function MainTabNavigator() {
         headerShown: false,
         tabBarActiveTintColor: ACTIVE,
         tabBarInactiveTintColor: INACTIVE,
-        tabBarLabelStyle: styles.tabLabel,
+        tabBarLabel: TabLabel,
         tabBarStyle: [
           styles.tabBar,
           {
-            height: 64 + bottomPad,
-            paddingBottom: bottomPad,
+            // Docked bar: the white surface runs to the screen edge, behind the
+            // system navigation buttons / gesture handle, while the tab items
+            // stay above them (the app draws edge-to-edge).
+            height: TAB_BAR_CONTENT_HEIGHT + TAB_BAR_BOTTOM_PADDING + insets.bottom,
+            paddingBottom: TAB_BAR_BOTTOM_PADDING + insets.bottom,
           },
         ],
         tabBarItemStyle: styles.tabItem,
+        tabBarButton: TabBarButton,
       }}
     >
       <Tab.Screen
         name="Home"
         component={HomeScreen}
-        options={{ tabBarLabel: 'Home', tabBarIcon: TabHomeIcon }}
+        options={{ title: 'Home', tabBarIcon: TabHomeIcon }}
       />
       <Tab.Screen
         name="Categories"
         component={CategoryScreen}
-        options={{ tabBarLabel: 'Categories', tabBarIcon: TabCategoriesIcon }}
-      />
-      <Tab.Screen
-        name="Medicines"
-        component={StoreProductsScreen}
-        options={{
-          tabBarLabel: () => null,
-          tabBarIcon: MedicinesTabIcon,
-          tabBarButton: MedicinesTabButton,
-        }}
+        options={{ title: 'Categories', tabBarIcon: TabCategoriesIcon }}
       />
       <Tab.Screen
         name="Orders"
         component={OrdersStackNavigator}
-        options={{ tabBarLabel: 'Orders', tabBarIcon: TabOrdersIcon }}
+        options={{ title: 'My Orders', tabBarIcon: TabOrdersIcon }}
         listeners={({ navigation }) => ({
           tabPress: (event) => {
             event.preventDefault();
@@ -117,7 +116,7 @@ export function MainTabNavigator() {
       <Tab.Screen
         name="Profile"
         component={ProfileStackNavigator}
-        options={{ tabBarLabel: 'Account', tabBarIcon: TabProfileIcon }}
+        options={{ title: 'Account', tabBarIcon: TabProfileIcon }}
       />
     </Tab.Navigator>
   );
@@ -125,51 +124,37 @@ export function MainTabNavigator() {
 
 const styles = StyleSheet.create({
   tabBar: {
+    // Full width: react-navigation pins the bar with start/end: 0.
     position: 'absolute',
-    left: 12,
-    right: 12,
     bottom: 0,
-    borderRadius: 28,
     borderTopWidth: 0,
     backgroundColor: '#FFFFFF',
-    elevation: 12,
-    shadowColor: '#0F172A',
-    shadowOpacity: 0.12,
-    shadowOffset: { width: 0, height: 4 },
-    shadowRadius: 12,
-    overflow: 'visible',
+    boxShadow: '0px -6px 24px rgba(31, 78, 150, 0.1)',
     paddingTop: 8,
   },
   tabItem: {
     paddingTop: 4,
   },
+  labelWrap: {
+    alignItems: 'center',
+  },
   tabLabel: {
+    marginTop: 2,
     fontSize: 11,
-    fontWeight: '600',
-    marginBottom: 2,
+    lineHeight: 14,
+    fontWeight: '500',
   },
-  fabWrap: {
-    top: -18,
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
+  tabLabelActive: {
+    fontWeight: '700',
   },
-  fab: {
-    width: 58,
-    height: 58,
-    borderRadius: 29,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colors.brandTeal,
-    borderWidth: 3,
-    borderColor: '#FFFFFF',
-    elevation: 6,
-    shadowColor: '#0F172A',
-    shadowOpacity: 0.2,
-    shadowOffset: { width: 0, height: 3 },
-    shadowRadius: 6,
+  indicator: {
+    marginTop: 4,
+    width: 18,
+    height: 3,
+    borderRadius: 2,
   },
-  fabFocused: {
-    backgroundColor: colors.brandTealDark,
+  indicatorSpacer: {
+    marginTop: 4,
+    height: 3,
   },
 });

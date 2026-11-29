@@ -17,7 +17,6 @@ export type ProfileStackParamList = {
 export type MainTabParamList = {
   Home: undefined;
   Categories: undefined;
-  Medicines: undefined;
   Orders: NavigatorScreenParams<OrdersStackParamList> | undefined;
   Profile: NavigatorScreenParams<ProfileStackParamList> | undefined;
 };
@@ -38,6 +37,8 @@ export type AppStackParamList = {
   Search: NavigatorScreenParams<SearchStackParamList> | undefined;
   Cart: NavigatorScreenParams<CartStackParamList> | undefined;
   ProductDetail: { productId: string };
+  /** All-products store (was the Medicines tab). */
+  Store: undefined;
   CategoryProducts: { categoryId: string; categoryTitle: string };
   AddressForm: { addressId?: string } | undefined;
 };

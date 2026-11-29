@@ -1,5 +1,6 @@
 import React, { memo } from 'react';
-import { Text, View } from 'react-native';
+import { View } from 'react-native';
+import { Text } from '@/components/ui/Text';
 
 import type { SavingsCoupon, SavingsCouponCategory } from '../mocks/savings.mock';
 import { SAVINGS_REFER_REWARD, SAVINGS_WALLET_BALANCE } from '../mocks/savings.mock';
