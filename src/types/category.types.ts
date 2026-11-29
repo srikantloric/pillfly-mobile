@@ -20,6 +20,8 @@ export type CategoryId = ProductCategory | PromoCategoryId;
 
 export interface Category {
   id: string;
+  /** Catalog slug, e.g. "skin-care"; used to place the category on the Categories screen. */
+  slug?: string;
   title: string;
   image?: ImageSourcePropType;
   tileBg: string;

@@ -13,6 +13,7 @@ export function mapCatalogCategory(category: CatalogCategory): Category {
 
   return {
     id: category.id,
+    slug: category.slug,
     title: category.name,
     tileBg: DEFAULT_CATEGORY_TILE_BG,
     ...(imageUri ? { image: { uri: imageUri } } : {}),
