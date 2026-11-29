@@ -24,7 +24,13 @@ import { getAppStackNavigation, navigateToSharedRoute } from '@/navigation/navig
 import type { Category } from '@/types/category.types';
 import type { MainTabParamList } from '@/types/navigation.types';
 import { toCustomerMessage } from '@/utils/customerMessage';
-import { SUPPORT_PHONE_DISPLAY, openSupportPhone } from '@/utils/supportContact';
+import {
+  SUPPORT_PHONE_DISPLAY,
+  openSupportPhone,
+  openSupportWhatsApp,
+} from '@/utils/supportContact';
+
+const WHATSAPP_ORDER_MESSAGE = "Hi Pillfly, I'd like to order medicines.";
 
 import { homeScreenStyles } from './homeScreen.styles';
 
@@ -66,15 +72,17 @@ export function HomeScreen() {
   );
 
   const onPressUploadPrescription = useCallback(() => {
-    Alert.alert(
-      'Coming soon',
-      `Prescription upload is coming soon. Meanwhile, call us on ${SUPPORT_PHONE_DISPLAY} to order.`,
-      [
-        { text: 'Call us', onPress: openSupportPhone },
-        { text: 'OK', style: 'cancel' },
-      ],
-    );
+    getAppStackNavigation(navigation).navigate('UploadPrescription');
+  }, [navigation]);
+
+  const onPressWhatsApp = useCallback(() => {
+    openSupportWhatsApp(WHATSAPP_ORDER_MESSAGE);
   }, []);
+
+  // Header camera: same screen, straight into choosing camera / gallery / files.
+  const onPressCamera = useCallback(() => {
+    getAppStackNavigation(navigation).navigate('UploadPrescription', { openSource: true });
+  }, [navigation]);
 
   const onPressOffer = useCallback(
     (offer: HomeOffer) => {
@@ -180,6 +188,7 @@ export function HomeScreen() {
             phoneDisplay={SUPPORT_PHONE_DISPLAY}
             onPressUpload={onPressUploadPrescription}
             onPressCall={openSupportPhone}
+            onPressWhatsApp={onPressWhatsApp}
           />
         </View>
 
@@ -210,7 +219,7 @@ export function HomeScreen() {
         navigation={navigation}
         cartBadgeCount={lineCount}
         onPressLocation={onPressLocation}
-        onPressCamera={onPressUploadPrescription}
+        onPressCamera={onPressCamera}
       />
 
       <AddressPickerSheet
