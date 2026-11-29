@@ -6,12 +6,11 @@ import {
   Keyboard,
   Pressable,
   ScrollView,
-  StatusBar,
-  Text,
   View,
   useWindowDimensions,
   type ImageSourcePropType,
 } from 'react-native';
+import { Text } from '@/components/ui/Text';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 
@@ -25,7 +24,7 @@ import { OtpBottomSheet } from '../components/OtpBottomSheet';
 import { useAuth } from '../hooks/useAuth';
 import { useKeyboardHeight } from '../hooks/useKeyboardHeight';
 
-const LOGO_SOURCE = require('@/assets/splash/logo.png') as ImageSourcePropType;
+const LOGO_SOURCE = require('@/assets/brand/pillfly-logo-gradient.png') as ImageSourcePropType;
 const DOCTOR_SOURCE = require('@/assets/icons/icon_doctor.webp') as ImageSourcePropType;
 
 
@@ -117,7 +116,6 @@ function LoginScreen(_props: LoginScreenProps) {
 
   return (
     <SafeAreaView className="flex-1 bg-white" edges={['top', 'bottom']}>
-      <StatusBar barStyle="dark-content" backgroundColor={authColors.white} />
       <View className="flex-1">
         <LoginBackground width={width} height={height} containerStyle={{ opacity: opacity.background }} />
 

@@ -1,5 +1,6 @@
 import React, { memo } from "react";
-import { Pressable, Text, View } from "react-native";
+import { Pressable, View } from "react-native";
+import { Text } from "./Text";
 import { Feather } from "@react-native-vector-icons/feather";
 
 import { HEADER_HIT_SLOP } from "@/components/header/appHeader.constants";

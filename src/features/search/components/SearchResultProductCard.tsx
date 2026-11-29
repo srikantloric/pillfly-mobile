@@ -1,5 +1,6 @@
 import React, { memo, useCallback } from "react";
-import { Pressable, Text, View } from "react-native";
+import { Pressable, View } from "react-native";
+import { Text } from "@/components/ui/Text";
 import { Feather } from "@react-native-vector-icons/feather";
 
 import type { Product } from "@/features/product/types/product";

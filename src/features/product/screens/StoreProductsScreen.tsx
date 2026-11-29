@@ -1,5 +1,6 @@
 import React, { useCallback, useMemo } from "react";
-import { ActivityIndicator, FlatList, Text, View, useWindowDimensions } from "react-native";
+import { ActivityIndicator, FlatList, View, useWindowDimensions } from "react-native";
+import { Text } from "@/components/ui/Text";
 import { useNavigation, type NavigationProp, type ParamListBase } from "@react-navigation/native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -16,7 +17,8 @@ import { toCustomerMessage } from "@/utils/customerMessage";
 
 const GRID_GAP = 12;
 const GRID_PADDING = 16;
-const TAB_BAR_CLEARANCE = 88;
+// Pushed on the app stack (no tab bar underneath), so only a small bottom gap.
+const BOTTOM_CLEARANCE = 24;
 
 export function StoreProductsScreen() {
   const navigation = useNavigation<NavigationProp<ParamListBase>>();
@@ -97,6 +99,7 @@ export function StoreProductsScreen() {
       <StoreProductsHeader
         title="Medicine"
         cartBadgeCount={lineCount}
+        onPressBack={navigation.canGoBack() ? navigation.goBack : undefined}
         onPressSearch={onPressSearch}
         onPressCart={onPressCart}
       />
@@ -124,7 +127,7 @@ export function StoreProductsScreen() {
           onEndReachedThreshold={0.4}
           contentContainerStyle={{
             paddingTop: GRID_GAP,
-            paddingBottom: insets.bottom + TAB_BAR_CLEARANCE,
+            paddingBottom: insets.bottom + BOTTOM_CLEARANCE,
             gap: GRID_GAP,
             flexGrow: products.length === 0 ? 1 : undefined,
           }}

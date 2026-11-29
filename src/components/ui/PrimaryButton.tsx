@@ -1,5 +1,6 @@
 import React, { memo } from "react";
-import { Pressable, Text, type PressableProps } from "react-native";
+import { Pressable, type PressableProps } from "react-native";
+import { Text } from "./Text";
 
 type Props = PressableProps & {
   label: string;

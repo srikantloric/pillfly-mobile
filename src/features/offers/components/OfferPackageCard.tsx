@@ -3,10 +3,10 @@ import {
   Animated,
   Image,
   Pressable,
-  Text,
   View,
   type ImageSourcePropType,
 } from 'react-native';
+import { Text } from '@/components/ui/Text';
 import { Feather } from '@react-native-vector-icons/feather';
 import { MaterialIcons } from '@react-native-vector-icons/material-icons';
 

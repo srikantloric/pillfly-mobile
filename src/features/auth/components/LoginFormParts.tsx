@@ -2,12 +2,11 @@ import React from 'react';
 import {
   Animated,
   Pressable,
-  Text,
-  TextInput,
   View,
   type StyleProp,
   type ViewStyle,
 } from 'react-native';
+import { Text, TextInput } from '@/components/ui/Text';
 import LinearGradient from 'react-native-linear-gradient';
 import { MaterialIcons } from '@react-native-vector-icons/material-icons';
 

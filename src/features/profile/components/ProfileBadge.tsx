@@ -1,5 +1,6 @@
 import React, { memo } from 'react';
-import { Text, View } from 'react-native';
+import { View } from 'react-native';
+import { Text } from '@/components/ui/Text';
 
 import type { ProfileMenuBadge } from '../types/profile.types';
 import { profileColors } from './profile.styles';

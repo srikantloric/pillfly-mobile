@@ -4,12 +4,12 @@ import {
   Animated,
   ScrollView,
   Pressable,
-  Text,
   View,
   useWindowDimensions,
   type NativeScrollEvent,
   type NativeSyntheticEvent,
 } from "react-native";
+import { Text } from "@/components/ui/Text";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { Feather } from "@react-native-vector-icons/feather";
 import { useSafeAreaInsets } from "react-native-safe-area-context";

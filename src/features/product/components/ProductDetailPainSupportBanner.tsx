@@ -1,5 +1,6 @@
 import React, { memo } from "react";
-import { ImageBackground, Pressable, Text, View } from "react-native";
+import { ImageBackground, Pressable, View } from "react-native";
+import { Text } from "@/components/ui/Text";
 
 import { PAIN_SUPPORT_BANNER_IMAGE_URI } from "@/features/product/mocks/detail.mock";
 import { colors } from "@/theme";

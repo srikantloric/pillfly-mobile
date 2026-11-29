@@ -1,10 +1,12 @@
 import React, { useMemo } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Pressable, View } from 'react-native';
+import { Text } from '@/components/ui/Text';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Feather } from '@react-native-vector-icons/feather';
 import { Octicons } from '@react-native-vector-icons/octicons';
 
 import {
+  APP_HEADER_VARIANT_BAR_STYLE,
   APP_HEADER_VARIANT_ICON_COLOR,
   APP_HEADER_VARIANT_SURFACE,
   DEFAULT_SEARCH_PLACEHOLDER,
@@ -13,6 +15,7 @@ import {
 } from './appHeader.constants';
 import type { AppHeaderProps } from './appHeader.types';
 import { formatCartBadgeCount } from './header.utils';
+import { useStatusBarStyle } from './useStatusBarStyle';
 
 export function AppHeader({
   showProfile = false,
@@ -29,6 +32,7 @@ export function AppHeader({
   const insets = useSafeAreaInsets();
   const surfaceClassName = APP_HEADER_VARIANT_SURFACE[variant];
   const iconColor = APP_HEADER_VARIANT_ICON_COLOR[variant];
+  useStatusBarStyle(APP_HEADER_VARIANT_BAR_STYLE[variant]);
 
   const centerContent = useMemo(() => {
     if (showSearch) {

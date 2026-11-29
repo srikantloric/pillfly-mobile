@@ -1,52 +1,32 @@
 import React, { useCallback, useMemo, useRef, useState } from 'react';
-import {
-  ActivityIndicator,
-  Alert,
-  Animated,
-  Image,
-  Pressable,
-  ScrollView,
-  Text,
-  useWindowDimensions,
-  View,
-  type ImageSourcePropType,
-} from 'react-native';
+import { Alert, Animated, useWindowDimensions, View } from 'react-native';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Feather } from '@react-native-vector-icons/feather';
-import { Ionicons } from '@react-native-vector-icons/ionicons';
-import DeliveryBoy from '@/assets/icons/deliveryBoy.svg';
 import { getAccessToken } from '@/features/auth/api/authSession';
 import { AddressPickerSheet } from '@/features/address/components/AddressPickerSheet';
 import { deleteCustomerAddress } from '@/features/address/api/address.api';
 import { useAddressListStore } from '@/features/address/store/addressList.store';
 import { isCustomerAddress, type CustomerAddress } from '@/features/address/types/address.types';
 import { useCartStore, useCartSummary } from '@/features/cart';
-import { HomeHeader } from '@/features/home/components/HomeHeader';
-import { CategoryShopGrid, categoryGridTileWidth, useCategories } from '@/features/category';
-import { HomePromoBanner, PrimaryButton, SectionTitle, homePromoBannerAssets } from '@/components/ui';
+import { HOME_CONTENT_TOP, HomeHeader } from '@/features/home/components/HomeHeader';
+import { HomeCategorySection } from '@/features/home/components/HomeCategorySection';
+import { HomeFooter } from '@/features/home/components/HomeFooter';
+import { PrescriptionCard } from '@/features/home/components/PrescriptionCard';
+import { HOME_OFFERS, type HomeOffer } from '@/features/home/offers/homeOffers';
+import { OfferCarousel } from '@/features/home/offers/OfferCarousel';
+import { HomeBackdrop } from '@/features/home/brand/HomeBackdrop';
+import { HomeHero } from '@/features/home/brand/HomeHero';
+import { HOME_PAGE_BACKGROUND } from '@/features/home/brand/homeBrand';
+import { useCategories } from '@/features/category';
 import { productLog } from '@/features/product/api/productLog';
-import { getAppStackNavigation } from '@/navigation/navigateShared';
-import { colors } from '@/theme';
+import { getAppStackNavigation, navigateToSharedRoute } from '@/navigation/navigateShared';
 import type { Category } from '@/types/category.types';
 import type { MainTabParamList } from '@/types/navigation.types';
 import { toCustomerMessage } from '@/utils/customerMessage';
-import { openSupportPhone, openSupportWhatsApp } from '@/utils/supportContact';
+import { SUPPORT_PHONE_DISPLAY, openSupportPhone } from '@/utils/supportContact';
 
 import { homeScreenStyles } from './homeScreen.styles';
-
-function DividerLabel({ label }: { label: string }) {
-  return (
-    <View className="my-5 flex-row items-center gap-3">
-      <View className="h-px flex-1 bg-pillfly-line" />
-      <Text className="text-center text-[11px] font-semibold uppercase tracking-wide text-pillfly-muted">
-        {label}
-      </Text>
-      <View className="h-px flex-1 bg-pillfly-line" />
-    </View>
-  );
-}
 
 export function HomeScreen() {
   const navigation = useNavigation<BottomTabNavigationProp<MainTabParamList, 'Home'>>();
@@ -70,12 +50,48 @@ export function HomeScreen() {
     }, []),
   );
 
-  const onPressDiagBogo = useCallback(() => {}, []);
-
-  const onPressMedicines = useCallback(() => {
+  const onPressStore = useCallback(() => {
     productLog('medicines.press');
-    navigation.navigate('Medicines');
+    getAppStackNavigation(navigation).navigate('Store');
   }, [navigation]);
+
+  const onPressQuickPick = useCallback(
+    (query: string) => {
+      navigateToSharedRoute(navigation, 'Search', {
+        screen: 'SearchResults',
+        params: { query },
+      });
+    },
+    [navigation],
+  );
+
+  const onPressUploadPrescription = useCallback(() => {
+    Alert.alert(
+      'Coming soon',
+      `Prescription upload is coming soon. Meanwhile, call us on ${SUPPORT_PHONE_DISPLAY} to order.`,
+      [
+        { text: 'Call us', onPress: openSupportPhone },
+        { text: 'OK', style: 'cancel' },
+      ],
+    );
+  }, []);
+
+  const onPressOffer = useCallback(
+    (offer: HomeOffer) => {
+      switch (offer.action) {
+        case 'shopVitamins':
+          onPressQuickPick('vitamin');
+          break;
+        case 'shopStore':
+          onPressStore();
+          break;
+        case 'bookLabTest':
+          Alert.alert('Coming soon', 'Lab test booking is coming soon.');
+          break;
+      }
+    },
+    [onPressStore, onPressQuickPick],
+  );
 
   const onPressLocation = useCallback(() => {
     setPickerOpen(true);
@@ -120,7 +136,10 @@ export function HomeScreen() {
     [navigation],
   );
 
-  const categoryGridTileW = categoryGridTileWidth(windowWidth);
+  const onPressSeeAllCategories = useCallback(() => {
+    navigation.navigate('Categories');
+  }, [navigation]);
+
   const {
     categories,
     loading: categoriesLoading,
@@ -129,141 +148,70 @@ export function HomeScreen() {
   } = useCategories();
 
   const homeScrollContentStyle = useMemo(
-    () => [
-      homeScreenStyles.scrollContentGutter,
-      { paddingBottom: insets.bottom + 88 },
-    ],
-    [insets.bottom],
+    () => ({
+      // The header floats over the page; start the content just below its search field.
+      paddingTop: insets.top + HOME_CONTENT_TOP,
+      paddingBottom: insets.bottom + 88,
+    }),
+    [insets.top, insets.bottom],
   );
 
   return (
-    <View className="flex-1 bg-pillfly-background">
-      <HomeHeader
-        scrollY={scrollY}
-        insets={insets}
-        navigation={navigation}
-        cartBadgeCount={lineCount}
-        onPressLocation={onPressLocation}
-      />
-
+    <View className="flex-1" style={{ backgroundColor: HOME_PAGE_BACKGROUND }}>
       <Animated.ScrollView
         className="flex-1"
         contentContainerStyle={homeScrollContentStyle}
         showsVerticalScrollIndicator={false}
+        // Android: without this the page can come to rest a few dp past the top
+        // (fling overshoot), pushing the whole layout down until the next scroll.
+        overScrollMode="never"
         scrollEventThrottle={16}
         onScroll={Animated.event(
           [{ nativeEvent: { contentOffset: { y: scrollY } } }],
           { useNativeDriver: false },
         )}
       >
-        <View className="mb-7 mt-1">
-          <HomePromoBanner source={homePromoBannerAssets.medicine27} />
-        </View>
+        <HomeBackdrop topInset={insets.top} width={windowWidth} />
 
-        <View className="mb-5 flex-row gap-3">
-          <ServiceCard
-            title="Medicines"
-            subtitle="Extra Rs.50 Credits"
-            accent="bg-rose-50"
-            footerTextClass="text-rose-700 font-bold"
-            onPress={onPressMedicines}
-            icon={
-              <Image
-                source={require('@/assets/icons/branded_09092025.png')}
-                className="h-full w-full"
-                resizeMode="contain"
-              />
-            }
-          />
-          <ServiceCard
-            title="Faster Delivery"
-            subtitle="Fast & Reliable"
-            accent="bg-rose-50"
-            footerTextClass="text-rose-700 font-bold"
-            icon={
-              <DeliveryBoy
-                width="100%"
-                height="100%"
-                preserveAspectRatio="xMidYMid meet"
-              />
-            }
+        <HomeHero onPressShop={onPressStore} onPressQuickPick={onPressQuickPick} />
+
+        <View style={homeScreenStyles.prescriptionCard}>
+          <PrescriptionCard
+            phoneDisplay={SUPPORT_PHONE_DISPLAY}
+            onPressUpload={onPressUploadPrescription}
+            onPressCall={openSupportPhone}
           />
         </View>
 
-        <DividerLabel label="Or you can order via" />
-
-        <View className="mb-6 flex-row gap-3">
-          <OutlineAction
-            icon={<Ionicons name="logo-whatsapp" size={22} color="#16A34A" />}
-            label="WhatsApp"
-            onPress={openSupportWhatsApp}
-          />
-          <OutlineAction
-            icon={<Feather name="phone" size={20} color={colors.textPrimary} />}
-            label="Call"
-            onPress={openSupportPhone}
-          />
+        <View style={homeScreenStyles.offers}>
+          <OfferCarousel offers={HOME_OFFERS} onPressOffer={onPressOffer} />
         </View>
 
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="View buy one get one free lab offers"
-          onPress={onPressDiagBogo}
-          className="mb-8 mt-2 active:opacity-95"
-        >
-          <HomePromoBanner source={homePromoBannerAssets.diagBogo} />
-        </Pressable>
-
-        <SectionTitle title="OUR OTHER SERVICES" />
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          className="mb-8 -mx-1"
-          contentContainerStyle={homeScreenStyles.horizontalMiniServices}
-        >
-          <MiniService
-            icon={require('@/assets/icons/branded_09092025.png')}
-            label="Branded Substitute"
-            bg="#E0F2FE"
-          />
-          <MiniService icon="🧴" label="Healthcare Store" bg="#DCFCE7" />
-          <MiniService icon="🎗️" label="Cancer Care" bg="#FEE2E2" />
-          <MiniService icon="🐕" label="PetEasy" bg="#FEF3C7" badge="NOW LIVE!" />
-        </ScrollView>
-
-        <SectionTitle title="SHOP BY CATEGORY" />
-        {categoriesLoading && categories.length === 0 ? (
-          <View className="mb-8 items-center py-8">
-            <ActivityIndicator color={colors.primary} />
-          </View>
-        ) : categoriesError && categories.length === 0 ? (
-          <View className="mb-8 rounded-xl border border-pillfly-line bg-pillfly-surface px-4 py-5">
-            <Text className="text-center text-[14px] text-pillfly-promo-red">
-              {toCustomerMessage(categoriesError)}
-            </Text>
-            <View className="mt-4">
-              <PrimaryButton
-                label="Retry"
-                accessibilityLabel="Retry loading categories"
-                onPress={retryCategories}
-              />
-            </View>
-          </View>
-        ) : categories.length === 0 ? (
-          <Text className="mb-8 text-center text-[14px] text-pillfly-muted">
-            No categories available
-          </Text>
-        ) : (
-          <CategoryShopGrid
+        <View style={homeScreenStyles.categories}>
+          <HomeCategorySection
+            width={windowWidth}
             categories={categories}
-            tileWidth={categoryGridTileW}
-            onCategoryPress={onCategoryPress}
+            loading={categoriesLoading}
+            error={categoriesError}
+            onRetry={retryCategories}
+            onPressCategory={onCategoryPress}
+            onPressSeeAll={onPressSeeAllCategories}
           />
-        )}
+        </View>
 
-        <SectionTitle title="HEALTH ARTICLES" />
-
+        <View style={homeScreenStyles.footer}>
+          <HomeFooter />
+        </View>
       </Animated.ScrollView>
+
+      <HomeHeader
+        scrollY={scrollY}
+        insets={insets}
+        navigation={navigation}
+        cartBadgeCount={lineCount}
+        onPressLocation={onPressLocation}
+        onPressCamera={onPressUploadPrescription}
+      />
 
       <AddressPickerSheet
         visible={pickerOpen}
@@ -285,110 +233,6 @@ export function HomeScreen() {
         }}
         onDelete={onDeleteAddress}
       />
-    </View>
-  );
-}
-
-function ServiceCard({
-  title,
-  subtitle,
-  accent,
-  footerTextClass,
-  icon,
-  onPress,
-}: {
-  title: string;
-  subtitle: string;
-  accent: string;
-  footerTextClass: string;
-  icon: string | React.ReactNode;
-  onPress?: () => void;
-}) {
-  const card = (
-    <View className="native:shadow-sm flex-1 overflow-hidden rounded-2xl bg-pillfly-surface shadow-sm">
-      <View className="border-b border-pillfly-line px-3 pb-2 pt-3">
-        <Text className="text-[15px] font-bold text-pillfly-ink">{title}</Text>
-      </View>
-      <View className="h-[100px] w-full items-center justify-center px-3 py-2">
-        {typeof icon === 'string' ? (
-          <Text className="text-center text-[40px]">{icon}</Text>
-        ) : (
-          <View className="h-full w-full">{icon}</View>
-        )}
-      </View>
-      <View className={`px-2 py-2.5 ${accent}`}>
-        <Text className={`text-center text-[12px] ${footerTextClass}`}>{subtitle}</Text>
-      </View>
-    </View>
-  );
-
-  if (!onPress) {
-    return card;
-  }
-
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={title}
-      onPress={onPress}
-      className="flex-1 active:opacity-95"
-    >
-      {card}
-    </Pressable>
-  );
-}
-
-function OutlineAction({
-  icon,
-  label,
-  onPress,
-}: {
-  icon: React.ReactNode;
-  label: string;
-  onPress: () => void;
-}) {
-  return (
-    <Pressable
-      onPress={onPress}
-      className="native:shadow-sm flex-1 flex-row items-center justify-center gap-2 rounded-xl border border-pillfly-line bg-pillfly-surface py-3.5 active:bg-pillfly-background"
-    >
-      {icon}
-      <Text className="text-[15px] font-semibold text-pillfly-ink">{label}</Text>
-    </Pressable>
-  );
-}
-
-function MiniService({
-  icon,
-  label,
-  bg,
-  badge,
-}: {
-  icon: string | ImageSourcePropType;
-  label: string;
-  bg: string;
-  badge?: string;
-}) {
-  const iconNode =
-    typeof icon === 'string' ? (
-      <Text className="text-[36px]">{icon}</Text>
-    ) : (
-      <Image source={icon} className="h-20 w-26" resizeMode="contain" />
-    );
-
-  return (
-    <View className="w-[104px] overflow-hidden rounded-2xl border border-pillfly-line bg-pillfly-surface">
-      {badge ? (
-        <View className="absolute right-0 top-0 z-10 rounded-bl-lg bg-red-600 px-1.5 py-0.5">
-          <Text className="text-[8px] font-bold text-white">{badge}</Text>
-        </View>
-      ) : null}
-      <View className="h-[100px] items-center justify-center" style={{ backgroundColor: bg }}>
-        {iconNode}
-      </View>
-      <Text className="px-2 py-2 text-center text-[11px] font-semibold leading-4 text-pillfly-ink">
-        {label}
-      </Text>
     </View>
   );
 }

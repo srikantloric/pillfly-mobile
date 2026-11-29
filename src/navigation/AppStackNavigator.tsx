@@ -2,7 +2,7 @@ import React from 'react';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 
 import { AddressFormScreen } from '@/features/address';
-import { CategoryProductsScreen, ProductDetailScreen } from '@/features/product';
+import { CategoryProductsScreen, ProductDetailScreen, StoreProductsScreen } from '@/features/product';
 import type { AppStackParamList } from '../types/navigation.types';
 import { MainTabNavigator } from './MainTabNavigator';
 import { CartStackNavigator } from './stacks/CartStackNavigator';
@@ -21,6 +21,7 @@ export function AppStackNavigator() {
         component={ProductDetailScreen}
         options={{ animation: 'fade', animationDuration: 250 }}
       />
+      <Stack.Screen name="Store" component={StoreProductsScreen} />
       <Stack.Screen name="CategoryProducts" component={CategoryProductsScreen} />
       <Stack.Screen name="AddressForm" component={AddressFormScreen} />
     </Stack.Navigator>

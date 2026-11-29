@@ -1,5 +1,6 @@
 import React, { memo, useCallback } from 'react';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { Pressable, ScrollView, View } from 'react-native';
+import { Text } from '@/components/ui/Text';
 
 import type { SavingsCouponCategory } from '../mocks/savings.mock';
 import { SAVINGS_CATEGORY_CHIPS } from '../mocks/savings.mock';

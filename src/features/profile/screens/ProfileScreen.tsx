@@ -4,10 +4,9 @@ import {
   Animated,
   Pressable,
   ScrollView,
-  StatusBar,
-  Text,
   View,
 } from 'react-native';
+import { Text } from '@/components/ui/Text';
 import { useFocusEffect } from '@react-navigation/native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { NavigationProp, ParamListBase } from '@react-navigation/native';
@@ -33,7 +32,6 @@ import { useCartStore } from '@/features/cart/store/cart.store';
 import { useCartSummary } from '@/features/cart';
 import { StoreProductsHeader } from '@/features/product/components/StoreProductsHeader';
 import { navigateToOrdersTab } from '@/navigation/navigateShared';
-import { colors } from '@/theme';
 import type { ProfileStackParamList } from '@/types/navigation.types';
 import { toCustomerMessage } from '@/utils/customerMessage';
 import { MOCK_PROFILE_USER } from '../mocks/profile.mock';
@@ -165,8 +163,6 @@ export function ProfileScreen({ navigation }: Props) {
 
   return (
     <View className="flex-1" style={{ backgroundColor: profileColors.screenBg }}>
-      <StatusBar barStyle="light-content" backgroundColor={colors.brandTeal} translucent={false} />
-
       <StoreProductsHeader
         title="Account"
         cartBadgeCount={lineCount}

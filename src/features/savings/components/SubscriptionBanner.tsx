@@ -1,5 +1,6 @@
 import React, { memo, useCallback, useState } from 'react';
-import { Alert, Keyboard, Pressable, Text, TextInput, View } from 'react-native';
+import { Alert, Keyboard, Pressable, View } from 'react-native';
+import { Text, TextInput } from '@/components/ui/Text';
 
 import { savingsCardShadow, savingsColors } from './savings.styles';
 

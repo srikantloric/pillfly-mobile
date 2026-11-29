@@ -2,7 +2,6 @@ import React, { useCallback, useMemo } from 'react';
 import {
   Alert,
   FlatList,
-  StatusBar,
   View,
   type ListRenderItemInfo,
 } from 'react-native';
@@ -91,16 +90,10 @@ export function OfferScreen() {
 
   return (
     <View className="flex-1" style={{ backgroundColor: offerColors.screenBg }}>
-      <StatusBar
-        barStyle="dark-content"
-        backgroundColor={offerColors.statusBar}
-        translucent={false}
-      />
-
+      {/* Fixed strip behind the transparent status bar; the list header scrolls under it. */}
       <View
         pointerEvents="none"
-        className="bg-white"
-        style={{ height: insets.top, zIndex: 10 }}
+        style={{ height: insets.top, zIndex: 10, backgroundColor: offerColors.statusBar }}
       />
 
       <FlatList

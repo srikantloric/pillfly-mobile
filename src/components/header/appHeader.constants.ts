@@ -22,6 +22,14 @@ export const APP_HEADER_VARIANT_SURFACE = {
   savings: 'bg-emerald-50 border-b border-emerald-200',
 } as const;
 
+/** Status bar icon style that contrasts with each variant's surface. */
+export const APP_HEADER_VARIANT_BAR_STYLE = {
+  home: 'dark-content',
+  category: 'dark-content',
+  offer: 'dark-content',
+  savings: 'dark-content',
+} as const;
+
 export const APP_HEADER_VARIANT_ICON_COLOR = {
   home: '#0f172a',
   category: '#334155',

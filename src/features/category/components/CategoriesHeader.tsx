@@ -1,5 +1,6 @@
 import React from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Pressable, View } from 'react-native';
+import { Text } from '@/components/ui/Text';
 import type { NavigationProp, ParamListBase } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Feather } from '@react-native-vector-icons/feather';
@@ -13,6 +14,7 @@ import {
 import { homeHeaderStyles } from '@/components/header/appHeader.styles';
 import { formatCartBadgeCount } from '@/components/header/header.utils';
 import { useSharedHeaderNavigation } from '@/components/header/useSharedHeaderNavigation';
+import { useStatusBarStyle } from '@/components/header/useStatusBarStyle';
 import { colors } from '@/theme';
 
 export function CategoriesHeader({
@@ -26,6 +28,7 @@ export function CategoriesHeader({
   const { onPressProfile, onPressSearch, onPressCart } = useSharedHeaderNavigation(navigation);
   const showBadge = cartBadgeCount > 0;
   const searchPlaceholder = SEARCH_PLACEHOLDERS.categories;
+  useStatusBarStyle('light-content');
 
   return (
     <View style={{ paddingTop: insets.top, backgroundColor: colors.brandTeal }}>

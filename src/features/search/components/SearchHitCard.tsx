@@ -1,5 +1,6 @@
 import React, { memo } from "react";
-import { Pressable, Text, View } from "react-native";
+import { Pressable, View } from "react-native";
+import { Text } from "@/components/ui/Text";
 
 import type { ProductSearchHit } from "@/features/product/types/storeProduct";
 import { PrimaryButton } from "@/components/ui";

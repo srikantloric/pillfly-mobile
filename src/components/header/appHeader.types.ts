@@ -28,6 +28,8 @@ export interface HomeHeaderProps {
   navigation: NavigationProp<ParamListBase>;
   cartBadgeCount?: number;
   onPressLocation?: () => void;
+  /** Camera button in the search field (photo of a prescription). */
+  onPressCamera?: () => void;
 }
 
 export interface SavingsHeaderProps {

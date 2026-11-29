@@ -1,5 +1,6 @@
 import React from 'react';
-import { ActivityIndicator, Pressable, Text } from 'react-native';
+import { ActivityIndicator, Pressable } from 'react-native';
+import { Text } from '@/components/ui/Text';
 import LinearGradient from 'react-native-linear-gradient';
 import { Feather } from '@react-native-vector-icons/feather';
 

@@ -1,11 +1,13 @@
 import React, { memo } from "react";
-import { Pressable, Text, View } from "react-native";
+import { Pressable, View } from "react-native";
+import { Text } from "@/components/ui/Text";
 import { Feather } from "@react-native-vector-icons/feather";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { HEADER_HIT_SLOP, HEADER_ICON_SLOT_CLASS } from "@/components/header/appHeader.constants";
 import { homeHeaderStyles } from "@/components/header/appHeader.styles";
 import { formatCartBadgeCount } from "@/components/header/header.utils";
+import { useStatusBarStyle } from "@/components/header/useStatusBarStyle";
 import { colors } from "@/theme";
 
 type Props = {
@@ -24,6 +26,7 @@ export const StoreProductsHeader = memo(function StoreProductsHeader({
   onPressCart,
 }: Props) {
   const insets = useSafeAreaInsets();
+  useStatusBarStyle("light-content");
   const showBadge = cartBadgeCount > 0;
 
   return (

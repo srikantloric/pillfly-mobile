@@ -1,5 +1,6 @@
 import React, { memo, useCallback } from "react";
-import { Text, View } from "react-native";
+import { View } from "react-native";
+import { Text } from "@/components/ui/Text";
 
 import { OutlineButton, PrimaryButton } from "@/components/ui";
 import type { Product, ProductVariant } from "@/features/product/types/product";
