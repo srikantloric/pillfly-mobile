@@ -66,15 +66,13 @@ export function HomeScreen() {
   );
 
   const onPressUploadPrescription = useCallback(() => {
-    Alert.alert(
-      'Coming soon',
-      `Prescription upload is coming soon. Meanwhile, call us on ${SUPPORT_PHONE_DISPLAY} to order.`,
-      [
-        { text: 'Call us', onPress: openSupportPhone },
-        { text: 'OK', style: 'cancel' },
-      ],
-    );
-  }, []);
+    getAppStackNavigation(navigation).navigate('UploadPrescription');
+  }, [navigation]);
+
+  // Header camera: same screen, straight into choosing camera / gallery / files.
+  const onPressCamera = useCallback(() => {
+    getAppStackNavigation(navigation).navigate('UploadPrescription', { openSource: true });
+  }, [navigation]);
 
   const onPressOffer = useCallback(
     (offer: HomeOffer) => {
@@ -210,7 +208,7 @@ export function HomeScreen() {
         navigation={navigation}
         cartBadgeCount={lineCount}
         onPressLocation={onPressLocation}
-        onPressCamera={onPressUploadPrescription}
+        onPressCamera={onPressCamera}
       />
 
       <AddressPickerSheet

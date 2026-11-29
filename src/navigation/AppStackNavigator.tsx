@@ -2,6 +2,7 @@ import React from 'react';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 
 import { AddressFormScreen } from '@/features/address';
+import { UploadPrescriptionScreen } from '@/features/prescription';
 import { CategoryProductsScreen, ProductDetailScreen, StoreProductsScreen } from '@/features/product';
 import type { AppStackParamList } from '../types/navigation.types';
 import { MainTabNavigator } from './MainTabNavigator';
@@ -24,6 +25,7 @@ export function AppStackNavigator() {
       <Stack.Screen name="Store" component={StoreProductsScreen} />
       <Stack.Screen name="CategoryProducts" component={CategoryProductsScreen} />
       <Stack.Screen name="AddressForm" component={AddressFormScreen} />
+      <Stack.Screen name="UploadPrescription" component={UploadPrescriptionScreen} />
     </Stack.Navigator>
   );
 }

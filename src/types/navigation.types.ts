@@ -41,6 +41,8 @@ export type AppStackParamList = {
   Store: undefined;
   CategoryProducts: { categoryId: string; categoryTitle: string };
   AddressForm: { addressId?: string } | undefined;
+  /** `openSource`: open the camera / gallery / files sheet on arrival. */
+  UploadPrescription: { openSource?: boolean } | undefined;
 };
 
 export type RootStackParamList = {
