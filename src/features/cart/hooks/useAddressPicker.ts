@@ -1,7 +1,7 @@
 import { useCallback, useState } from "react";
-import { Alert } from "react-native";
 import { useFocusEffect } from "@react-navigation/native";
 
+import { showDialog } from "@/components/feedback";
 import { getAccessToken } from "@/features/auth/api/authSession";
 import { deleteCustomerAddress } from "@/features/address/api/address.api";
 import { useAddressListStore } from "@/features/address/store/addressList.store";
@@ -63,7 +63,7 @@ export function useAddressPicker({ onAddAddress, onEditAddress }: Options) {
   );
 
   const onDelete = useCallback(
-    (address: CustomerAddress) => {
+    function remove(address: CustomerAddress) {
       if (deletingId) {
         return;
       }
@@ -77,7 +77,15 @@ export function useAddressPicker({ onAddAddress, onEditAddress }: Options) {
           }
         })
         .catch((caught: unknown) => {
-          Alert.alert("Unable to delete address", toCustomerMessage(caught));
+          showDialog({
+            tone: "error",
+            title: "Couldn't delete address",
+            message: toCustomerMessage(caught),
+            actions: [
+              { label: "Cancel", style: "cancel" },
+              { label: "Try again", onPress: () => remove(address) },
+            ],
+          });
         })
         .finally(() => {
           setDeletingId(undefined);

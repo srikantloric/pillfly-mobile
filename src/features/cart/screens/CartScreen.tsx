@@ -1,8 +1,10 @@
 import React, { useCallback, useRef, useState } from "react";
-import { Alert, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import type { NavigationProp, ParamListBase } from "@react-navigation/native";
+import { Rocket } from "lucide-react-native";
 
+import { showDialog } from "@/components/feedback";
 import { Text } from "@/components/ui/Text";
 import { AddressPickerSheet } from "@/features/address/components/AddressPickerSheet";
 import { SelectedAddressBar } from "@/features/address/components/SelectedAddressBar";
@@ -78,7 +80,12 @@ export function CartScreen({ navigation }: Props) {
   }, [navigation]);
 
   const onPressSaveForLater = useCallback(() => {
-    Alert.alert("Coming soon", "Save for later will be available soon.");
+    showDialog({
+      tone: "info",
+      icon: Rocket,
+      title: "Coming soon",
+      message: "Save for later is on its way. We'll let you know when it's ready.",
+    });
   }, []);
 
   const onUploadPrescription = useCallback(() => {

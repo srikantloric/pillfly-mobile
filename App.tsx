@@ -4,6 +4,7 @@ import { StatusBar } from 'react-native';
 import { NavigationContainer } from '@react-navigation/native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { enableScreens } from 'react-native-screens';
+import { FeedbackHost } from './src/components/feedback';
 import { RootNavigator } from './src/navigation/RootNavigator';
 import { navigationTheme } from './src/navigation/navigationTheme';
 
@@ -19,6 +20,7 @@ function App() {
       <NavigationContainer theme={navigationTheme}>
         <RootNavigator />
       </NavigationContainer>
+      <FeedbackHost />
     </SafeAreaProvider>
   );
 }

@@ -1,8 +1,10 @@
 import React, { useCallback, useMemo, useRef, useState } from 'react';
-import { Alert, Animated, useWindowDimensions, View } from 'react-native';
+import { Animated, useWindowDimensions, View } from 'react-native';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
+import { Rocket } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { showDialog } from '@/components/feedback';
 import { getAccessToken } from '@/features/auth/api/authSession';
 import { AddressPickerSheet } from '@/features/address/components/AddressPickerSheet';
 import { deleteCustomerAddress } from '@/features/address/api/address.api';
@@ -94,7 +96,12 @@ export function HomeScreen() {
           onPressStore();
           break;
         case 'bookLabTest':
-          Alert.alert('Coming soon', 'Lab test booking is coming soon.');
+          showDialog({
+            tone: 'info',
+            icon: Rocket,
+            title: 'Coming soon',
+            message: "Lab test booking is on its way. We'll let you know when it's ready.",
+          });
           break;
       }
     },
@@ -111,7 +118,7 @@ export function HomeScreen() {
   }, []);
 
   const onDeleteAddress = useCallback(
-    (address: CustomerAddress) => {
+    function remove(address: CustomerAddress) {
       if (deletingId) {
         return;
       }
@@ -125,7 +132,15 @@ export function HomeScreen() {
           }
         })
         .catch((error: unknown) => {
-          Alert.alert('Unable to delete address', toCustomerMessage(error));
+          showDialog({
+            tone: 'error',
+            title: "Couldn't delete address",
+            message: toCustomerMessage(error),
+            actions: [
+              { label: 'Cancel', style: 'cancel' },
+              { label: 'Try again', onPress: () => remove(address) },
+            ],
+          });
         })
         .finally(() => {
           setDeletingId(undefined);

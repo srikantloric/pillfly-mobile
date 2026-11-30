@@ -1,5 +1,6 @@
 import React, { memo, useCallback, useState } from 'react';
-import { Alert, Keyboard, Pressable, View } from 'react-native';
+import { Keyboard, Pressable, View } from 'react-native';
+import { toast } from '@/components/feedback';
 import { Text, TextInput } from '@/components/ui/Text';
 
 import { savingsCardShadow, savingsColors } from './savings.styles';
@@ -16,17 +17,17 @@ export const SubscriptionBanner = memo(function SubscriptionBanner({
   const handleSubscribe = useCallback(() => {
     const trimmed = email.trim();
     if (!trimmed) {
-      Alert.alert('Email required', 'Please enter your email address.');
+      toast.error('Enter your email address.');
       return;
     }
     if (!EMAIL_PATTERN.test(trimmed)) {
-      Alert.alert('Invalid email', 'Please enter a valid email address.');
+      toast.error('Enter a valid email address.');
       return;
     }
 
     Keyboard.dismiss();
     onSubscribe?.(trimmed);
-    Alert.alert('Subscribed', 'You will receive offers at this email.');
+    toast.success("Subscribed. You'll get offers at this email.");
     setEmail('');
   }, [email, onSubscribe]);
 

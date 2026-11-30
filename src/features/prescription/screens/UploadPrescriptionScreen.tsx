@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import LinearGradient from 'react-native-linear-gradient';
 import {
   useNavigation,
@@ -13,6 +13,7 @@ import {
   Calendar,
   CircleHelp,
   Eye,
+  FileText,
   Lock,
   Phone,
   Pill,
@@ -23,6 +24,7 @@ import {
   type LucideIcon,
 } from 'lucide-react-native';
 
+import { showDialog } from '@/components/feedback';
 import { useStatusBarStyle } from '@/components/header/useStatusBarStyle';
 import { Text } from '@/components/ui/Text';
 import { HelpContactSheet } from '@/features/profile/components';
@@ -134,15 +136,11 @@ export function UploadPrescriptionScreen() {
           if (outcome.status === 'picked') {
             setPicked(outcome.file);
           } else if (outcome.status === 'error') {
-            // Android: let Back and a tap outside dismiss it.
-            Alert.alert(
-              "Couldn't use that file",
-              outcome.message,
-              [{ text: 'OK' }],
-              {
-                cancelable: true,
-              },
-            );
+            showDialog({
+              tone: 'error',
+              title: "Couldn't use that file",
+              message: outcome.message,
+            });
           }
         })
         .finally(() => {
@@ -153,24 +151,26 @@ export function UploadPrescriptionScreen() {
 
   const onSubmit = useCallback(() => {
     // Picking and checks are done; there is no prescription upload API yet.
-    Alert.alert(
-      'Upload coming soon',
-      `Sending prescriptions from the app isn't live yet. Call us on ${SUPPORT_PHONE_DISPLAY} and a pharmacist will take your order.`,
-      [
-        { text: 'Call us', onPress: openSupportPhone },
-        { text: 'OK', style: 'cancel' },
+    showDialog({
+      tone: 'info',
+      icon: Phone,
+      title: 'Upload coming soon',
+      message: `Sending prescriptions from the app isn't live yet. Call us on ${SUPPORT_PHONE_DISPLAY} and a pharmacist will take your order.`,
+      actions: [
+        { label: 'OK', style: 'cancel' },
+        { label: 'Call us', onPress: openSupportPhone },
       ],
-      { cancelable: true },
-    );
+    });
   }, []);
 
   const onViewSample = useCallback(() => {
-    Alert.alert(
-      'What a valid prescription shows',
-      "The doctor's name and signature, the patient's name and age, the date, and each medicine with its dosage. A sample image is coming soon.",
-      [{ text: 'OK' }],
-      { cancelable: true },
-    );
+    showDialog({
+      tone: 'info',
+      icon: FileText,
+      title: 'What a valid prescription shows',
+      message:
+        "The doctor's name and signature, the patient's name and age, the date, and each medicine with its dosage. A sample image is coming soon.",
+    });
   }, []);
 
   return (
