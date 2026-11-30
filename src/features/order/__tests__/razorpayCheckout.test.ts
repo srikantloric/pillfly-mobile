@@ -24,7 +24,7 @@ describe("razorpay checkout", () => {
       name: "Pillfly",
       description: "Order payment",
       order_id: "order_rzp_1",
-      theme: { color: "#0D9488" },
+      theme: { color: "#215597" },
       prefill: { name: "Purna", contact: "+919876543210" },
     });
   });

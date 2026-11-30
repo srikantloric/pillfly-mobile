@@ -1,19 +1,30 @@
 import { DefaultTheme, type Theme } from '@react-navigation/native';
 
+import { colors } from '@/theme/colors';
 import { APP_FONT_FAMILY } from '@/theme/typography';
 
 /**
- * React Navigation draws its own text (tab labels, header titles), which doesn't go
- * through our Text wrapper, so the app font is applied through the theme instead.
+ * React Navigation draws its own screen backgrounds and text (tab labels, header titles),
+ * which don't go through our theme or Text wrapper, so the brand colours and app font are
+ * applied here.
  */
-export const navigationTheme: Theme = APP_FONT_FAMILY
-  ? {
-      ...DefaultTheme,
-      fonts: {
+export const navigationTheme: Theme = {
+  ...DefaultTheme,
+  colors: {
+    ...DefaultTheme.colors,
+    primary: colors.primary,
+    background: colors.background,
+    card: colors.surface,
+    text: colors.textPrimary,
+    border: colors.border,
+    notification: colors.danger,
+  },
+  fonts: APP_FONT_FAMILY
+    ? {
         regular: { fontFamily: APP_FONT_FAMILY, fontWeight: '400' },
         medium: { fontFamily: APP_FONT_FAMILY, fontWeight: '500' },
         bold: { fontFamily: APP_FONT_FAMILY, fontWeight: '600' },
         heavy: { fontFamily: APP_FONT_FAMILY, fontWeight: '700' },
-      },
-    }
-  : DefaultTheme;
+      }
+    : DefaultTheme.fonts,
+};
