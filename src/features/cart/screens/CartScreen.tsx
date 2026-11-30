@@ -1,29 +1,36 @@
 import React, { useCallback, useRef, useState } from "react";
-import { Alert, Pressable, ScrollView, View } from "react-native";
-import { Text } from "@/components/ui/Text";
+import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
-import { useFocusEffect, type NavigationProp, type ParamListBase } from "@react-navigation/native";
+import type { NavigationProp, ParamListBase } from "@react-navigation/native";
+import { Rocket } from "lucide-react-native";
 
-import { getAccessToken } from "@/features/auth/api/authSession";
-
-import { navigateToSharedRoute } from "@/navigation/navigateShared";
-import type { CartStackParamList } from "@/types/navigation.types";
+import { showDialog } from "@/components/feedback";
+import { Text } from "@/components/ui/Text";
 import { AddressPickerSheet } from "@/features/address/components/AddressPickerSheet";
 import { SelectedAddressBar } from "@/features/address/components/SelectedAddressBar";
-import { deleteCustomerAddress } from "@/features/address/api/address.api";
 import { useAddressListStore } from "@/features/address/store/addressList.store";
 import { isCustomerAddress, type CustomerAddress } from "@/features/address/types/address.types";
-import { toCustomerMessage } from "@/utils/customerMessage";
+import { addressLabelText } from "@/features/address/utils/addressSelection";
+import type { Product } from "@/features/product/types/product";
+import {
+  getAppStackNavigation,
+  navigateToOrdersTab,
+  navigateToSharedRoute,
+} from "@/navigation/navigateShared";
+import { colors } from "@/theme";
+import type { CartStackParamList } from "@/types/navigation.types";
 
 import {
-  AddMoreItemsRow,
+  AttachPrescriptionRow,
   CartBillSummary,
+  CartEmptyState,
   CartFooter,
   CartHeader,
-  CartItemRow,
-  QuantitySelectorSheet,
+  CartItemsCard,
+  CartTrustNote,
+  DeliveryEtaBanner,
 } from "../components";
-
+import { useAddressPicker } from "../hooks/useAddressPicker";
 import { useCartActions } from "../hooks/useCartActions";
 import { useCartSummary } from "../hooks/useCartSummary";
 import { useCartStore } from "../store/cart.store";
@@ -34,6 +41,10 @@ const FALLBACK_ADDRESS_SCROLL_PADDING = 188;
 
 type Props = NativeStackScreenProps<CartStackParamList, "CartMain">;
 
+function plural(count: number, word: string): string {
+  return `${count} ${word}${count === 1 ? "" : "s"}`;
+}
+
 export function CartScreen({ navigation }: Props) {
   const scrollRef = useRef<ScrollView>(null);
   const billOffsetRef = useRef(0);
@@ -43,31 +54,19 @@ export function CartScreen({ navigation }: Props) {
   const listStatus = useAddressListStore((state) => state.status);
   const addresses = useAddressListStore((state) => state.addresses);
   const listError = useAddressListStore((state) => state.error);
-  const [pickerOpen, setPickerOpen] = useState(false);
-  const [deletingId, setDeletingId] = useState<string | undefined>();
-  const [quantityLine, setQuantityLine] = useState<ResolvedCartLine | null>(null);
   const [stickyFooterHeight, setStickyFooterHeight] = useState(0);
 
-  useFocusEffect(
-    useCallback(() => {
-      if (useAddressListStore.getState().status === "idle" && getAccessToken()) {
-        useAddressListStore.getState().load().catch(() => undefined);
-      }
-    }, []),
-  );
+  const { open: openAddressPicker, sheetProps: addressSheetProps } = useAddressPicker({
+    onAddAddress: useCallback(() => navigation.navigate("AddressForm"), [navigation]),
+    onEditAddress: useCallback(
+      (address: CustomerAddress) => navigation.navigate("AddressForm", { addressId: address.id }),
+      [navigation],
+    ),
+  });
 
   const { removeFromCart, setQuantity } = useCartActions();
   const { resolvedLines, bill, hasPersistedItems, isResolving, persistHydrated, retryResolve } =
     useCartSummary();
-
-  const quantityTarget =
-    quantityLine == null
-      ? null
-      : (resolvedLines.find(
-          (line) =>
-            line.productId === quantityLine.productId &&
-            line.variantId === quantityLine.variantId,
-        ) ?? null);
 
   const onPressBack = useCallback(() => {
     if (navigation.canGoBack()) {
@@ -81,12 +80,27 @@ export function CartScreen({ navigation }: Props) {
   }, [navigation]);
 
   const onPressSaveForLater = useCallback(() => {
-    Alert.alert("Coming soon", "Save for later will be available soon.");
+    showDialog({
+      tone: "info",
+      icon: Rocket,
+      title: "Coming soon",
+      message: "Save for later is on its way. We'll let you know when it's ready.",
+    });
   }, []);
 
-  const onPressAddMore = useCallback(() => {
-    const parent = navigation.getParent<NavigationProp<ParamListBase>>();
-    navigateToSharedRoute(parent ?? navigation, "Search");
+  const onUploadPrescription = useCallback(() => {
+    getAppStackNavigation(navigation).navigate("UploadPrescription");
+  }, [navigation]);
+
+  const onOpenProduct = useCallback(
+    (product: Product) => {
+      getAppStackNavigation(navigation).navigate("ProductDetail", { productId: product.id });
+    },
+    [navigation],
+  );
+
+  const onViewAllOrders = useCallback(() => {
+    navigateToOrdersTab(navigation, { screen: "OrdersList" });
   }, [navigation]);
 
   const onPressViewBill = useCallback(() => {
@@ -97,14 +111,14 @@ export function CartScreen({ navigation }: Props) {
   const noSavedAddresses = listStatus === "ready" && addresses.length === 0;
   const waitingForAddresses = !selectedAddress && (listStatus === "idle" || listStatus === "loading");
   const primaryLabel = selectedAddress
-    ? "Proceed To Buy"
+    ? "Proceed to Pay"
     : savedAddressesReady
-      ? "Select Address"
+      ? "Select address"
       : waitingForAddresses
-        ? "Loading addresses..."
+        ? "Loading addresses…"
         : listStatus === "error"
-          ? "Select Address"
-          : "Add Delivery Address";
+          ? "Select address"
+          : "Add delivery address";
 
   const onPressPrimary = useCallback(() => {
     if (selectedAddress) {
@@ -117,45 +131,23 @@ export function CartScreen({ navigation }: Props) {
     }
 
     if (addresses.length > 0) {
-      setPickerOpen(true);
+      openAddressPicker();
       return;
     }
 
     navigation.navigate("AddressForm");
-  }, [addresses.length, listStatus, navigation, selectedAddress]);
+  }, [addresses.length, listStatus, navigation, openAddressPicker, selectedAddress]);
 
-  const onSelectAddress = useCallback((address: CustomerAddress) => {
-    useCartStore.getState().setDeliveryAddress(address);
-    setPickerOpen(false);
-  }, []);
+  const onRemoveLine = useCallback(
+    (line: ResolvedCartLine) => removeFromCart(line.productId, line.variantId),
+    [removeFromCart],
+  );
 
-  const onDeleteAddress = useCallback((address: CustomerAddress) => {
-    if (deletingId) {
-      return;
-    }
-
-    setDeletingId(address.id);
-    void deleteCustomerAddress(address.id)
-      .then(() => {
-        useAddressListStore.getState().remove(address.id);
-        if (useCartStore.getState().deliveryAddress?.id === address.id) {
-          useCartStore.getState().setDeliveryAddress(null);
-        }
-      })
-      .catch((error: unknown) => {
-        Alert.alert(
-          "Unable to delete address",
-          toCustomerMessage(error),
-        );
-      })
-      .finally(() => {
-        setDeletingId(undefined);
-      });
-  }, [deletingId]);
-
-  const onBillLayout = useCallback((y: number) => {
-    billOffsetRef.current = y;
-  }, []);
+  const onChangeQuantity = useCallback(
+    (line: ResolvedCartLine, quantity: number) =>
+      setQuantity(line.productId, quantity, line.variantId),
+    [setQuantity],
+  );
 
   const onStickyFooterLayout = useCallback((height: number) => {
     const next = Math.ceil(height);
@@ -166,93 +158,64 @@ export function CartScreen({ navigation }: Props) {
   }, []);
 
   const scrollPaddingBottom =
-    stickyFooterHeight > 0
+    (stickyFooterHeight > 0
       ? stickyFooterHeight
       : selectedAddress
         ? FALLBACK_ADDRESS_SCROLL_PADDING
-        : FALLBACK_FOOTER_SCROLL_PADDING;
-
-  const onPressQuantity = useCallback((line: ResolvedCartLine) => {
-    setQuantityLine(line);
-  }, []);
-
-  const onCloseQuantitySheet = useCallback(() => {
-    setQuantityLine(null);
-  }, []);
-
-  const onSelectQuantity = useCallback(
-    (nextQuantity: number) => {
-      if (!quantityTarget) {
-        return;
-      }
-
-      setQuantity(quantityTarget.productId, nextQuantity, quantityTarget.variantId);
-      setQuantityLine(null);
-    },
-    [quantityTarget, setQuantity],
-  );
-
-  const onRemoveQuantityTarget = useCallback(() => {
-    if (!quantityTarget) {
-      return;
-    }
-
-    removeFromCart(quantityTarget.productId, quantityTarget.variantId);
-    setQuantityLine(null);
-  }, [quantityTarget, removeFromCart]);
+        : FALLBACK_FOOTER_SCROLL_PADDING) + 16;
 
   if (!persistHydrated || (hasPersistedItems && resolvedLines.length === 0 && isResolving)) {
     return (
-      <View className="flex-1 bg-pillfly-background">
-        <CartHeader
-          onPressBack={onPressBack}
-          onPressSearch={onPressSearch}
-          onPressSaveForLater={onPressSaveForLater}
-        />
-        <View className="flex-1 items-center justify-center px-8">
-          <Text className="text-[18px] font-bold text-pillfly-ink">Loading cart</Text>
-          <Text className="mt-2 text-center text-[14px] text-pillfly-muted">
-            Restoring your items and current prices.
-          </Text>
+      <View style={styles.page}>
+        <CartHeader onPressBack={onPressBack} onPressSearch={onPressSearch} />
+        <View style={styles.message}>
+          <Text style={styles.messageTitle}>Loading cart</Text>
+          <Text style={styles.messageBody}>Restoring your items and current prices.</Text>
         </View>
       </View>
     );
   }
 
   if (resolvedLines.length === 0) {
-    return (
-      <View className="flex-1 bg-pillfly-background">
-        <CartHeader
-          onPressBack={onPressBack}
-          onPressSearch={onPressSearch}
-          onPressSaveForLater={onPressSaveForLater}
-        />
-        <View className="flex-1 items-center justify-center px-8">
-          <Text className="text-[18px] font-bold text-pillfly-ink">
-            {hasPersistedItems ? "Unable to load cart items" : "Your cart is empty"}
-          </Text>
-          <Text className="mt-2 text-center text-[14px] text-pillfly-muted">
-            {hasPersistedItems
-              ? "Check your connection and try again."
-              : "Add items from search or product pages to see them here."}
-          </Text>
-          {hasPersistedItems ? (
+    if (hasPersistedItems) {
+      return (
+        <View style={styles.page}>
+          <CartHeader onPressBack={onPressBack} onPressSearch={onPressSearch} />
+          <View style={styles.message}>
+            <Text style={styles.messageTitle}>Unable to load cart items</Text>
+            <Text style={styles.messageBody}>Check your connection and try again.</Text>
             <Pressable
               accessibilityRole="button"
               onPress={retryResolve}
-              className="mt-4 rounded-xl bg-pillfly-primary px-5 py-3 active:opacity-90"
+              className="active:opacity-90"
+              style={styles.retry}
             >
-              <Text className="text-[15px] font-bold text-white">Retry</Text>
+              <Text style={styles.retryText}>Retry</Text>
             </Pressable>
-          ) : null}
+          </View>
         </View>
+      );
+    }
+
+    return (
+      <View style={[styles.page, styles.emptyPage]}>
+        <CartHeader onPressBack={onPressBack} onPressSearch={onPressSearch} />
+        <CartEmptyState
+          onSearch={onPressSearch}
+          onUploadPrescription={onUploadPrescription}
+          onOpenProduct={onOpenProduct}
+          onViewAllOrders={onViewAllOrders}
+        />
       </View>
     );
   }
 
+  const unitCount = resolvedLines.reduce((sum, line) => sum + line.quantity, 0);
+
   return (
-    <View className="flex-1 bg-pillfly-background">
+    <View style={styles.page}>
       <CartHeader
+        subtitle={`${plural(resolvedLines.length, "item")} · ${plural(unitCount, "unit")}`}
         onPressBack={onPressBack}
         onPressSearch={onPressSearch}
         onPressSaveForLater={onPressSaveForLater}
@@ -260,52 +223,59 @@ export function CartScreen({ navigation }: Props) {
 
       <ScrollView
         ref={scrollRef}
-        className="flex-1"
-        contentContainerStyle={{
-          paddingBottom: scrollPaddingBottom,
-        }}
+        style={styles.scroll}
+        contentContainerStyle={[styles.content, { paddingBottom: scrollPaddingBottom }]}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
       >
-        <View className="mx-4 mt-4 overflow-hidden rounded-xl border border-pillfly-line bg-pillfly-surface">
-          {resolvedLines.map((line) => (
-            <CartItemRow
-              key={`${line.productId}:${line.variantId ?? ""}`}
-              line={line}
-              onRemove={removeFromCart}
-              onPressQuantity={onPressQuantity}
-            />
-          ))}
-        </View>
+        <DeliveryEtaBanner
+          addressLabel={selectedAddress ? addressLabelText(selectedAddress.label) : undefined}
+        />
 
-        <AddMoreItemsRow onPress={onPressAddMore} />
+        <CartItemsCard
+          lines={resolvedLines}
+          onAddMore={onPressSearch}
+          onRemove={onRemoveLine}
+          onChangeQuantity={onChangeQuantity}
+        />
+
+        <AttachPrescriptionRow onPress={onUploadPrescription} />
 
         {bill ? (
-          <View onLayout={(event) => onBillLayout(event.nativeEvent.layout.y)}>
+          <View
+            onLayout={(event) => {
+              billOffsetRef.current = event.nativeEvent.layout.y;
+            }}
+          >
             <CartBillSummary bill={bill} />
           </View>
         ) : null}
+
+        <View style={styles.trust}>
+          <CartTrustNote />
+        </View>
       </ScrollView>
 
       {bill ? (
         <View
-          className="absolute bottom-0 left-0 right-0 bg-pillfly-surface"
+          style={styles.sticky}
           onLayout={(event) => onStickyFooterLayout(event.nativeEvent.layout.height)}
         >
           {selectedAddress ? (
-            <SelectedAddressBar address={selectedAddress} onPressChange={() => setPickerOpen(true)} />
+            <SelectedAddressBar address={selectedAddress} onPressChange={openAddressPicker} />
           ) : null}
           {listStatus === "error" ? (
-            <View className="flex-row items-center justify-between gap-3 border-t border-pillfly-line px-4 py-3">
-              <Text className="flex-1 text-[13px] text-pillfly-ink">
+            <View style={styles.addressError}>
+              <Text style={styles.addressErrorText}>
                 {listError ?? "Unable to load addresses."}
               </Text>
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel="Retry loading addresses"
-                onPress={() => void useAddressListStore.getState().retry()}
+                onPress={addressSheetProps.onRetry}
+                hitSlop={8}
               >
-                <Text className="text-[14px] font-bold text-pillfly-primary">Retry</Text>
+                <Text style={styles.addressErrorAction}>Retry</Text>
               </Pressable>
             </View>
           ) : null}
@@ -319,35 +289,95 @@ export function CartScreen({ navigation }: Props) {
         </View>
       ) : null}
 
-      <AddressPickerSheet
-        visible={pickerOpen}
-        addresses={addresses}
-        status={listStatus}
-        error={listError}
-        selectedId={selectedAddress?.id}
-        deletingId={deletingId}
-        onClose={() => setPickerOpen(false)}
-        onRetry={() => void useAddressListStore.getState().retry()}
-        onAdd={() => {
-          setPickerOpen(false);
-          navigation.navigate("AddressForm");
-        }}
-        onSelect={onSelectAddress}
-        onEdit={(address) => {
-          setPickerOpen(false);
-          navigation.navigate("AddressForm", { addressId: address.id });
-        }}
-        onDelete={onDeleteAddress}
-      />
-
-      <QuantitySelectorSheet
-        visible={quantityTarget != null}
-        quantity={quantityTarget?.quantity ?? 1}
-        productTitle={quantityTarget?.title}
-        onClose={onCloseQuantitySheet}
-        onSelect={onSelectQuantity}
-        onRemove={onRemoveQuantityTarget}
-      />
+      <AddressPickerSheet {...addressSheetProps} />
     </View>
   );
 }
+
+// Design "07 – Cart": cards 20 from the edges and 12 apart, trust line 16 under the bill.
+const styles = StyleSheet.create({
+  page: {
+    flex: 1,
+    backgroundColor: colors.background,
+  },
+  emptyPage: {
+    backgroundColor: colors.surface,
+  },
+  scroll: {
+    flex: 1,
+  },
+  content: {
+    gap: 12,
+    paddingTop: 12,
+    paddingHorizontal: 20,
+  },
+  trust: {
+    marginTop: 4,
+  },
+  sticky: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    bottom: 0,
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
+    backgroundColor: colors.surface,
+  },
+  addressError: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 12,
+    paddingVertical: 12,
+    paddingHorizontal: 20,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.divider,
+  },
+  addressErrorText: {
+    flex: 1,
+    color: colors.textPrimary,
+    fontSize: 13,
+    lineHeight: 16,
+  },
+  addressErrorAction: {
+    color: colors.primary,
+    fontSize: 13,
+    lineHeight: 16,
+    fontWeight: "700",
+  },
+  message: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 32,
+  },
+  messageTitle: {
+    color: colors.textPrimary,
+    fontSize: 18,
+    lineHeight: 23,
+    fontWeight: "800",
+  },
+  messageBody: {
+    marginTop: 8,
+    textAlign: "center",
+    color: colors.textSecondary,
+    fontSize: 14,
+    lineHeight: 20,
+    fontWeight: "500",
+  },
+  retry: {
+    marginTop: 16,
+    height: 48,
+    paddingHorizontal: 24,
+    borderRadius: 16,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: colors.primary,
+  },
+  retryText: {
+    color: colors.textInverse,
+    fontSize: 15,
+    lineHeight: 18,
+    fontWeight: "700",
+  },
+});

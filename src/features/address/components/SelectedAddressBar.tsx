@@ -1,38 +1,91 @@
-import React from "react";
-import { Pressable, View } from "react-native";
-import { Text } from "@/components/ui/Text";
-import { Feather } from "@react-native-vector-icons/feather";
+import React from 'react';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { MapPin } from 'lucide-react-native';
 
-import { colors } from "@/theme";
+import { Text } from '@/components/ui/Text';
+import { colors } from '@/theme';
 
-import type { CustomerAddress } from "../types/address.types";
-import { addressLabelText, addressSummaryLine } from "../utils/addressSelection";
+import type { CustomerAddress } from '../types/address.types';
+import { addressLabelText, addressSummaryLine } from '../utils/addressSelection';
 
 type Props = {
   address: CustomerAddress;
   onPressChange: () => void;
 };
 
+/** Penpot "07 – Cart" footer address row: pin, "Deliver to Home", the address, Change. */
 export function SelectedAddressBar({ address, onPressChange }: Props) {
+  const line = [addressSummaryLine(address), address.postalCode]
+    .filter(Boolean)
+    .join(' ');
+
   return (
-    <View className="flex-row items-center gap-3 border-t border-pillfly-line bg-pillfly-surface px-4 py-3">
-      <Feather name="map-pin" size={18} color={colors.primary} />
-      <View className="min-w-0 flex-1">
-        <Text className="text-[14px] font-bold text-pillfly-ink" numberOfLines={1}>
-          Deliver to {addressLabelText(address.label)} ({address.postalCode})
+    <View style={styles.bar}>
+      <View style={styles.icon}>
+        <MapPin size={17} color={colors.primary} strokeWidth={2.2} absoluteStrokeWidth />
+      </View>
+      <View style={styles.copy}>
+        <Text style={styles.title} numberOfLines={1}>
+          Deliver to {addressLabelText(address.label)}
         </Text>
-        <Text className="mt-0.5 text-[12px] text-pillfly-muted" numberOfLines={1}>
-          {addressSummaryLine(address)}
+        <Text style={styles.address} numberOfLines={1}>
+          {line}
         </Text>
       </View>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel="Change delivery address"
         onPress={onPressChange}
-        hitSlop={8}
+        hitSlop={10}
+        className="active:opacity-60"
       >
-        <Text className="text-[13px] font-bold uppercase text-pillfly-ink">Change</Text>
+        <Text style={styles.change}>Change</Text>
       </Pressable>
     </View>
   );
 }
+
+const styles = StyleSheet.create({
+  bar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 12,
+    paddingHorizontal: 20,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.divider,
+    backgroundColor: colors.surface,
+  },
+  icon: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.primaryTint,
+  },
+  copy: {
+    flex: 1,
+    minWidth: 0,
+    marginLeft: 10,
+    marginRight: 12,
+  },
+  title: {
+    color: colors.textPrimary,
+    fontSize: 13,
+    lineHeight: 16,
+    fontWeight: '800',
+  },
+  address: {
+    marginTop: 4,
+    color: colors.textSecondary,
+    fontSize: 12,
+    lineHeight: 15,
+    fontWeight: '500',
+  },
+  change: {
+    color: colors.primary,
+    fontSize: 13,
+    lineHeight: 16,
+    fontWeight: '700',
+  },
+});

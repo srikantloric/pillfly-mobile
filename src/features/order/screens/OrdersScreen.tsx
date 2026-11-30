@@ -6,18 +6,19 @@ import React, {
   useState,
 } from 'react';
 import {
-  Alert,
   FlatList,
   Pressable,
   RefreshControl,
   StyleSheet,
   View,
 } from 'react-native';
+import { ShoppingCart } from 'lucide-react-native';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import type { NavigationProp, ParamListBase } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { showDialog, toast } from '@/components/feedback';
 import {
   BrandHeader,
   useBrandHeaderScroll,
@@ -207,16 +208,23 @@ export function OrdersScreen() {
           .then(plan => {
             applyReorderAdditions(plan.additions);
             if (plan.notices.length > 0) {
-              Alert.alert('Reorder', plan.notices.join('\n'), [
-                {
-                  text: 'OK',
-                  onPress: () => {
-                    if (plan.openCart) {
-                      openCart();
-                    }
+              showDialog({
+                tone: 'info',
+                icon: ShoppingCart,
+                title: 'Reorder',
+                message: plan.notices.join('\n'),
+                dismissable: false,
+                actions: [
+                  {
+                    label: plan.openCart ? 'View cart' : 'Got it',
+                    onPress: () => {
+                      if (plan.openCart) {
+                        openCart();
+                      }
+                    },
                   },
-                },
-              ]);
+                ],
+              });
               return;
             }
 
@@ -225,10 +233,7 @@ export function OrdersScreen() {
             }
           })
           .catch(() => {
-            Alert.alert(
-              'Reorder',
-              "Couldn't check these items. Nothing was added.",
-            );
+            toast.error("Couldn't check these items. Nothing was added.");
           })
           .finally(() => {
             setReorderingId(null);

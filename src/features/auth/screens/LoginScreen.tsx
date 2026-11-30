@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  Alert,
   Animated,
   Easing,
   Image,
@@ -13,8 +12,9 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { CircleAlert, Lock } from 'lucide-react-native';
+import { CircleAlert, Lock, Rocket } from 'lucide-react-native';
 
+import { showDialog } from '@/components/feedback';
 import { useStatusBarStyle } from '@/components/header/useStatusBarStyle';
 import { Text, type TextInput } from '@/components/ui/Text';
 import { HelpContactSheet } from '@/features/profile/components';
@@ -46,12 +46,13 @@ type LoginScreenProps = NativeStackScreenProps<AuthStackParamList, 'LoginScreen'
 // Browsing without an account needs a guest mode the app doesn't have yet.
 function showSkipComingSoon() {
   Keyboard.dismiss();
-  Alert.alert(
-    'Coming soon',
-    "Browsing without an account isn't ready yet. Log in with your mobile number to continue.",
-    [{ text: 'OK' }],
-    { cancelable: true },
-  );
+  showDialog({
+    tone: 'info',
+    icon: Rocket,
+    title: 'Coming soon',
+    message:
+      "Browsing without an account isn't ready yet. Log in with your mobile number to continue.",
+  });
 }
 
 /**

@@ -8,22 +8,12 @@ export type CartLineItem = {
 
 export type DeliveryAddress = CustomerAddress;
 
-export type CartBillLine = {
-  id: string;
-  label: string;
-  amount: number;
-  strikethroughAmount?: number;
-  tone?: "default" | "discount" | "total";
-  indent?: boolean;
-};
-
 export type CartBill = {
   mrpTotal: number;
   discountTotal: number;
   discountedValue: number;
   amountToPay: number;
   savingsTotal: number;
-  lines: CartBillLine[];
 };
 
 export type ResolvedCartLine = {

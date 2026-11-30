@@ -5,6 +5,7 @@ import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { Feather } from "@react-native-vector-icons/feather";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { useStatusBarStyle } from "@/components/header/useStatusBarStyle";
 import { CART_STICKY_BAR_SCROLL_PADDING, CartStickyBar } from "@/features/cart";
 import { SearchBar, SearchHitCard } from "@/features/search/components";
 import { PrimaryButton } from "@/components/ui";
@@ -16,6 +17,8 @@ import type { SearchStackParamList } from "@/types/navigation.types";
 import { colors } from "@/theme";
 import { toCustomerMessage } from "@/utils/customerMessage";
 
+import { useRecentSearchesStore } from "../store/recentSearches.store";
+
 type Props = NativeStackScreenProps<SearchStackParamList, "SearchResults">;
 
 const GRID_GAP = 12;
@@ -24,6 +27,7 @@ const GRID_PADDING = 16;
 export function SearchResultsScreen({ navigation, route }: Props) {
   const insets = useSafeAreaInsets();
   const { width: windowWidth } = useWindowDimensions();
+  useStatusBarStyle("dark-content");
   const [query, setQuery] = useState(route.params.query);
   const searchQuery = route.params.query;
   const {
@@ -51,6 +55,7 @@ export function SearchResultsScreen({ navigation, route }: Props) {
       if (!q) {
         return;
       }
+      useRecentSearchesStore.getState().add(q);
       navigation.setParams({ query: q, categoryId: undefined });
       setQuery(q);
     },

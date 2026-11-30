@@ -1,5 +1,5 @@
 import React, { useCallback, useState } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { NavigationProp, ParamListBase } from '@react-navigation/native';
@@ -7,11 +7,13 @@ import {
   FileText,
   Headset,
   LogOut,
+  Rocket,
   ShieldCheck,
   User,
 } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { showDialog } from '@/components/feedback';
 import {
   BrandHeader,
   useBrandHeaderScroll,
@@ -63,7 +65,7 @@ function formatProfilePhone(phoneNumber: string | undefined): string {
 }
 
 function showComingSoon(title: string, message: string) {
-  Alert.alert(title, message, [{ text: 'OK' }], { cancelable: true });
+  showDialog({ tone: 'info', icon: Rocket, title, message });
 }
 
 /** Penpot "03 – Account". */
@@ -121,7 +123,7 @@ export function ProfileScreen({ navigation }: Props) {
   }, []);
 
   const onDeleteAddress = useCallback(
-    (address: CustomerAddress) => {
+    function remove(address: CustomerAddress) {
       if (deletingId) {
         return;
       }
@@ -134,7 +136,15 @@ export function ProfileScreen({ navigation }: Props) {
           }
         })
         .catch((error: unknown) => {
-          Alert.alert('Unable to delete address', toCustomerMessage(error));
+          showDialog({
+            tone: 'error',
+            title: "Couldn't delete address",
+            message: toCustomerMessage(error),
+            actions: [
+              { label: 'Cancel', style: 'cancel' },
+              { label: 'Try again', onPress: () => remove(address) },
+            ],
+          });
         })
         .finally(() => {
           setDeletingId(undefined);
@@ -147,14 +157,20 @@ export function ProfileScreen({ navigation }: Props) {
     if (isSubmitting) {
       return;
     }
-    Alert.alert('Log out', 'Are you sure you want to log out?', [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Log out',
-        style: 'destructive',
-        onPress: () => signOut().catch(() => undefined),
-      },
-    ]);
+    showDialog({
+      tone: 'danger',
+      icon: LogOut,
+      title: 'Log out of Pillfly?',
+      message: "You'll need your mobile number and an OTP to sign in again.",
+      actions: [
+        { label: 'Cancel', style: 'cancel' },
+        {
+          label: 'Log out',
+          style: 'destructive',
+          onPress: () => signOut().catch(() => undefined),
+        },
+      ],
+    });
   }, [isSubmitting, signOut]);
 
   const activeOrders = summary?.activeOrders ?? 0;

@@ -1,12 +1,13 @@
 import React, { useCallback, useMemo } from 'react';
 import {
-  Alert,
   FlatList,
   View,
   type ListRenderItemInfo,
 } from 'react-native';
 import { useNavigation, type NavigationProp, type ParamListBase } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import { showDialog } from '@/components/feedback';
 
 import {
   OfferListHeader,
@@ -50,7 +51,11 @@ export function OfferScreen() {
   }, [navigation]);
 
   const onBookPress = useCallback((pkg: OfferPackage) => {
-    Alert.alert('Book for 2', `Booking flow for "${pkg.title}" will open here.`);
+    showDialog({
+      tone: 'info',
+      title: 'Book for 2',
+      message: `Booking flow for "${pkg.title}" will open here.`,
+    });
   }, []);
 
   const listHeader = useMemo(

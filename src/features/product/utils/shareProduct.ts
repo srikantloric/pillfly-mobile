@@ -1,5 +1,6 @@
-import { Alert, Linking, Share } from "react-native";
+import { Linking, Share } from "react-native";
 
+import { toast } from "@/components/feedback";
 import type { ProductDetailShareChannelId } from "@/features/product/mocks/detail.mock";
 
 function buildShareMessage(productTitle: string): string {
@@ -42,6 +43,11 @@ export async function shareProductOnChannel(
   try {
     await Share.share({ message });
   } catch {
-    Alert.alert("Unable to share", "Please try again in a moment.");
+    toast.error("Couldn't share. Try again.", {
+      label: "Retry",
+      onPress: () => {
+        shareProductOnChannel(channel, productTitle).catch(() => undefined);
+      },
+    });
   }
 }

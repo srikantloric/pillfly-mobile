@@ -1,52 +1,83 @@
-import React, { useCallback, useMemo, useState } from "react";
+import React, { useCallback, useMemo, useState } from 'react';
 import {
   KeyboardAvoidingView,
   Platform,
   Pressable,
   ScrollView,
+  StyleSheet,
   View,
-} from "react-native";
-import { Text } from "@/components/ui/Text";
-import type { NativeStackScreenProps } from "@react-navigation/native-stack";
-import { Feather } from "@react-native-vector-icons/feather";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+  useWindowDimensions,
+} from 'react-native';
+import type { NativeStackScreenProps } from '@react-navigation/native-stack';
+import { ChevronRight, Search } from 'lucide-react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import { useStatusBarStyle } from '@/components/header/useStatusBarStyle';
+import { ProductImageWithPlaceholder } from '@/components/ui';
+import { Text } from '@/components/ui/Text';
+import {
+  CART_STICKY_BAR_SCROLL_PADDING,
+  CartStickyBar,
+  useCartSummary,
+} from '@/features/cart';
+import { categoryTile, useCategories } from '@/features/category';
+import { OrderAgainRow } from '@/features/order/components/OrderAgainRow';
+import { useOrderAgain } from '@/features/order/hooks/useOrderAgain';
+import { useProductSearch } from '@/features/product/hooks/useProductSearch';
+import type { Product } from '@/features/product/types/product';
+import { SearchBar } from '@/features/search/components';
+import { useDebouncedValue } from '@/features/search/hooks/useDebouncedValue';
+import {
+  getAppStackNavigation,
+  navigateToOrdersTab,
+  navigateToSharedRoute,
+} from '@/navigation/navigateShared';
+import type { Category } from '@/types/category.types';
+import type { SearchStackParamList } from '@/types/navigation.types';
 
 import {
-  HomePromoBanner,
-  HorizontalScrollRow,
-  ProductImageWithPlaceholder,
-  SectionTitle,
-} from "@/components/ui";
-import { ProductListRow } from "@/features/product/components/ProductListRow";
-import { ShopTile, useCategories } from "@/features/category";
-import { SearchBar } from "@/features/search/components";
-import {
-  RECENT_SEARCHES,
-  SEARCH_PROMO_BANNER,
-} from "@/features/search/mocks/search.mock";
-import { getAppStackNavigation } from "@/navigation/navigateShared";
-import type { Category } from "@/types/category.types";
-import type { SearchStackParamList } from "@/types/navigation.types";
-import { colors } from "@/theme";
+  PrescriptionPrompt,
+  RecentSearchChips,
+  SearchCategoryRow,
+  SearchSectionHeader,
+} from '../components/SearchDiscoverySections';
+import { SEARCH_COLORS as C } from '../searchTheme';
+import { useRecentSearchesStore } from '../store/recentSearches.store';
 
-import { useProductSearch } from "@/features/product/hooks/useProductSearch";
-import { useDebouncedValue } from "@/features/search/hooks/useDebouncedValue";
-import { getProductImageUrl } from "@/features/product/utils/productDisplay";
-import { getPreviouslyBoughtProducts } from "@/features/search/utils/search.utils";
+type Props = NativeStackScreenProps<SearchStackParamList, 'SearchHome'>;
 
-type Props = NativeStackScreenProps<SearchStackParamList, "SearchHome">;
-
+const GUTTER = 20;
 const SUGGESTION_PLACEHOLDER_ROWS = 6;
-const TOP_CATEGORIES_COUNT = 4;
+// "Shop by category" picks, in order; the first four the catalog has are shown.
+const SHORTCUT_CATEGORY_SLUGS = [
+  'health-must-haves',
+  'vitamins-supplements',
+  'healthcare-devices',
+  'skin-care',
+];
+// Shorter names where the catalog's would wrap on a small tile.
+const SHORTCUT_TITLES: Record<string, string> = {
+  'vitamins-supplements': 'Vitamins',
+  'healthcare-devices': 'Devices',
+};
 
+/** Penpot "06 – Search": recent searches, prescription prompt, categories, order again. */
 export function SearchHomeScreen({ navigation }: Props) {
   const insets = useSafeAreaInsets();
-  const [query, setQuery] = useState("");
+  const { width } = useWindowDimensions();
+  useStatusBarStyle('dark-content');
+  const [query, setQuery] = useState('');
+  const recentTerms = useRecentSearchesStore(state => state.terms);
+  const orderAgain = useOrderAgain();
+  const { itemCount, stickyLabel } = useCartSummary();
 
   const trimmedQuery = query.trim();
   const isSearching = trimmedQuery.length > 0;
   const debouncedQuery = useDebouncedValue(trimmedQuery, 300);
-  const { items: productSuggestions, resultQuery } = useProductSearch(debouncedQuery, 6);
+  const { items: productSuggestions, resultQuery } = useProductSearch(
+    debouncedQuery,
+    6,
+  );
   // Covers the debounce window and the in-flight request, with no frame where both look idle.
   const waitingForSuggestions = resultQuery !== trimmedQuery;
 
@@ -67,32 +98,47 @@ export function SearchHomeScreen({ navigation }: Props) {
     return titles;
   }, [productSuggestions]);
 
-  const previouslyBought = useMemo(() => getPreviouslyBoughtProducts(), []);
   const { categories } = useCategories();
-  const topCategories = useMemo(
-    () => categories.slice(0, TOP_CATEGORIES_COUNT),
-    [categories],
-  );
+  const shortcutTiles = useMemo(() => {
+    const bySlug = new Map(
+      categories.map(category => [category.slug, category]),
+    );
+    const picked = SHORTCUT_CATEGORY_SLUGS.map(slug => bySlug.get(slug)).filter(
+      (category): category is Category => Boolean(category),
+    );
+    const shown =
+      picked.length >= 4
+        ? picked
+        : [...picked, ...categories.filter(c => !picked.includes(c))].slice(
+            0,
+            4,
+          );
+    return shown.map(category => {
+      const tile = categoryTile(category);
+      return {
+        ...tile,
+        title: SHORTCUT_TITLES[category.slug ?? ''] ?? tile.title,
+      };
+    });
+  }, [categories]);
 
   const goToResults = useCallback(
-    (searchQuery: string, categoryId?: string) => {
+    (searchQuery: string) => {
       const q = searchQuery.trim();
-      if (!q && !categoryId) {
+      if (!q) {
         return;
       }
-      navigation.navigate("SearchResults", {
-        query: q || searchQuery,
-        categoryId,
-      });
+      useRecentSearchesStore.getState().add(q);
+      navigation.navigate('SearchResults', { query: q });
     },
     [navigation],
   );
 
-  const onSubmit = useCallback(() => {
-    goToResults(trimmedQuery);
-  }, [goToResults, trimmedQuery]);
-
-  const onClear = useCallback(() => setQuery(""), []);
+  const onSubmit = useCallback(
+    () => goToResults(trimmedQuery),
+    [goToResults, trimmedQuery],
+  );
+  const onClear = useCallback(() => setQuery(''), []);
 
   const onBack = useCallback(() => {
     if (navigation.canGoBack()) {
@@ -108,9 +154,9 @@ export function SearchHomeScreen({ navigation }: Props) {
     [goToResults],
   );
 
-  const onCategoryPress = useCallback(
+  const openCategory = useCallback(
     (category: Category) => {
-      getAppStackNavigation(navigation).navigate("CategoryProducts", {
+      getAppStackNavigation(navigation).navigate('CategoryProducts', {
         categoryId: category.id,
         categoryTitle: category.title,
       });
@@ -118,21 +164,53 @@ export function SearchHomeScreen({ navigation }: Props) {
     [navigation],
   );
 
-  const onPressCamera = useCallback(() => {
-    getAppStackNavigation(navigation).navigate("UploadPrescription", { openSource: true });
+  const openUpload = useCallback(() => {
+    getAppStackNavigation(navigation).navigate('UploadPrescription');
   }, [navigation]);
 
-  const hasSuggestions = keywordSuggestions.length > 0 || productSuggestions.length > 0;
+  const openCamera = useCallback(() => {
+    getAppStackNavigation(navigation).navigate('UploadPrescription', {
+      openSource: true,
+    });
+  }, [navigation]);
+
+  const openProduct = useCallback(
+    (product: Product) => {
+      navigation
+        .getParent()
+        ?.navigate('ProductDetail', { productId: product.id });
+    },
+    [navigation],
+  );
+
+  const openAllCategories = useCallback(() => {
+    getAppStackNavigation(navigation).navigate('MainTabs', {
+      screen: 'Categories',
+    });
+  }, [navigation]);
+
+  const openOrders = useCallback(() => {
+    navigateToOrdersTab(navigation, { screen: 'OrdersList' });
+  }, [navigation]);
+
+  const openCart = useCallback(
+    () => navigateToSharedRoute(navigation, 'Cart'),
+    [navigation],
+  );
+
+  const hasSuggestions =
+    keywordSuggestions.length > 0 || productSuggestions.length > 0;
+  const showCartBar = itemCount > 0 && !isSearching;
 
   const suggestionsContent = (
-    <View className="flex-1">
-      <Text className="px-4 pb-2 pt-1 text-[13px] text-pillfly-muted" numberOfLines={1}>
-        Showing suggestions for{" "}
-        <Text className="font-bold text-pillfly-ink">{trimmedQuery}</Text>
+    <View style={styles.flex}>
+      <Text style={styles.suggestionsFor} numberOfLines={1}>
+        Showing suggestions for{' '}
+        <Text style={styles.suggestionsQuery}>{trimmedQuery}</Text>
       </Text>
 
       <ScrollView
-        className="flex-1"
+        style={styles.flex}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
         showsVerticalScrollIndicator={false}
@@ -140,22 +218,27 @@ export function SearchHomeScreen({ navigation }: Props) {
         {/* Reserve row space during the first fetch so results don't push content around when they land. */}
         {waitingForSuggestions && !hasSuggestions
           ? Array.from({ length: SUGGESTION_PLACEHOLDER_ROWS }, (_, index) => (
-              <View
-                key={`placeholder-${index}`}
-                className="h-20 flex-row items-center gap-3 border-b border-pillfly-line/60 px-4"
-              >
-                <View className="h-14 w-14 rounded-lg bg-pillfly-line/60" />
-                <View className="flex-1 gap-2">
-                  <View className="h-3.5 w-3/4 rounded bg-pillfly-line/60" />
-                  <View className="h-3 w-1/3 rounded bg-pillfly-line/60" />
+              <View key={`placeholder-${index}`} style={styles.placeholderRow}>
+                <View style={styles.placeholderThumb} />
+                <View style={styles.placeholderLines}>
+                  <View
+                    style={[styles.placeholderLine, styles.placeholderLong]}
+                  />
+                  <View
+                    style={[styles.placeholderLine, styles.placeholderShort]}
+                  />
                 </View>
               </View>
             ))
           : null}
 
         {/* Previous results stay visible (dimmed) while the next query loads, instead of collapsing. */}
-        <View className={waitingForSuggestions && hasSuggestions ? "opacity-60" : undefined}>
-          {keywordSuggestions.map((term) => (
+        <View
+          style={
+            waitingForSuggestions && hasSuggestions ? styles.dimmed : undefined
+          }
+        >
+          {keywordSuggestions.map(term => (
             <Pressable
               key={term}
               accessibilityRole="button"
@@ -163,46 +246,53 @@ export function SearchHomeScreen({ navigation }: Props) {
                 setQuery(term);
                 goToResults(term);
               }}
-              className="flex-row items-center justify-between border-b border-pillfly-line/60 px-4 py-3.5 active:bg-pillfly-background"
+              className="active:bg-[#F4F7F9]"
+              style={styles.keywordRow}
             >
-              <Text className="mr-3 flex-1 text-[15px] font-bold text-pillfly-ink" numberOfLines={1}>
+              <Search size={16} color={C.muted} strokeWidth={2.2} />
+              <Text style={styles.keywordText} numberOfLines={1}>
                 {term}
               </Text>
-              <Feather name="search" size={18} color={colors.textSecondary} />
             </Pressable>
           ))}
 
-          {productSuggestions.map((hit) => (
+          {productSuggestions.map(hit => (
             <Pressable
               key={hit.productId}
               accessibilityRole="button"
               onPress={() =>
-                navigation.getParent()?.navigate("ProductDetail", { productId: hit.productId })
+                navigation
+                  .getParent()
+                  ?.navigate('ProductDetail', { productId: hit.productId })
               }
-              className="h-20 flex-row items-center gap-3 border-b border-pillfly-line/60 px-4 active:bg-pillfly-background"
+              className="active:bg-[#F4F7F9]"
+              style={styles.productRow}
             >
-              <View className="h-14 w-14 items-center justify-center overflow-hidden rounded-lg border border-pillfly-line bg-pillfly-surface">
-                <ProductImageWithPlaceholder uri={hit.thumbnailUrl} className="h-full w-full" />
+              <View style={styles.productThumb}>
+                <ProductImageWithPlaceholder
+                  uri={hit.thumbnailUrl}
+                  className="h-full w-full"
+                />
               </View>
-              <View className="min-w-0 flex-1">
-                <Text className="text-[14px] font-bold leading-[18px] text-pillfly-ink" numberOfLines={2}>
+              <View style={styles.productText}>
+                <Text style={styles.productTitle} numberOfLines={2}>
                   {hit.title}
                 </Text>
                 {hit.brandName ? (
-                  <Text className="mt-0.5 text-[12px] leading-4 text-pillfly-muted" numberOfLines={1}>
+                  <Text style={styles.productBrand} numberOfLines={1}>
                     {hit.brandName}
                   </Text>
                 ) : null}
               </View>
-              <Feather name="chevron-right" size={20} color={colors.textSecondary} />
+              <ChevronRight size={18} color={C.muted} strokeWidth={2.2} />
             </Pressable>
           ))}
         </View>
 
         {!waitingForSuggestions && !hasSuggestions ? (
-          <View className="items-center px-4 py-10">
-            <Text className="text-[15px] font-semibold text-pillfly-ink">No suggestions found</Text>
-            <Text className="mt-1 text-center text-[13px] text-pillfly-muted">
+          <View style={styles.noSuggestions}>
+            <Text style={styles.noSuggestionsTitle}>No suggestions found</Text>
+            <Text style={styles.noSuggestionsBody}>
               Try another keyword or view all matching products.
             </Text>
           </View>
@@ -210,19 +300,15 @@ export function SearchHomeScreen({ navigation }: Props) {
       </ScrollView>
 
       {/* Pinned outside the scroll area so it never moves as the suggestion count changes. */}
-      <View
-        className="items-center border-t border-pillfly-line/60 bg-pillfly-background px-4 pt-3"
-        style={{ paddingBottom: insets.bottom + 12 }}
-      >
+      <View style={[styles.viewAllBar, { paddingBottom: insets.bottom + 12 }]}>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="View all results"
           onPress={onSubmit}
-          className="min-w-[200px] rounded-full border-2 border-pillfly-primary px-8 py-3 active:opacity-90"
+          className="active:opacity-80"
+          style={styles.viewAll}
         >
-          <Text className="text-center text-[15px] font-bold text-pillfly-primary">
-            View all results
-          </Text>
+          <Text style={styles.viewAllText}>View all results</Text>
         </Pressable>
       </View>
     </View>
@@ -230,84 +316,62 @@ export function SearchHomeScreen({ navigation }: Props) {
 
   const discoveryContent = (
     <ScrollView
-      className="flex-1"
+      style={styles.flex}
       keyboardShouldPersistTaps="handled"
+      keyboardDismissMode="on-drag"
       showsVerticalScrollIndicator={false}
-      contentContainerStyle={{ paddingBottom: insets.bottom + 24 }}
+      contentContainerStyle={{
+        paddingBottom:
+          insets.bottom + (showCartBar ? CART_STICKY_BAR_SCROLL_PADDING : 24),
+      }}
     >
-      <View className="px-4 pt-4">
-        <SectionTitle title="Recent searches" variant="plain" />
-        <HorizontalScrollRow contentClassName="gap-2 pb-1" gapClassName="gap-2">
-          {RECENT_SEARCHES.map((term) => (
-            <Pressable
-              key={term}
-              accessibilityRole="button"
-              onPress={() => onRecentPress(term)}
-              className="flex-row items-center gap-2 rounded-full border border-pillfly-line bg-pillfly-surface px-3 py-2 active:bg-pillfly-background"
-            >
-              <Feather name="clock" size={14} color={colors.textSecondary} />
-              <Text className="max-w-[140px] text-[13px] font-medium text-pillfly-ink" numberOfLines={1}>
-                {term}
-              </Text>
-            </Pressable>
-          ))}
-        </HorizontalScrollRow>
+      {recentTerms.length > 0 ? (
+        <View style={styles.section}>
+          <SearchSectionHeader
+            title="Recent searches"
+            action="Clear all"
+            onAction={() => useRecentSearchesStore.getState().clear()}
+          />
+          <RecentSearchChips terms={recentTerms} onPress={onRecentPress} />
+        </View>
+      ) : null}
+
+      <View style={styles.section}>
+        <PrescriptionPrompt onUpload={openUpload} />
       </View>
 
-      <View className="mt-6 px-4">
-        <SectionTitle title="Top categories" variant="plain" />
-        {topCategories.length === 0 ? (
-          <Text className="text-[14px] text-pillfly-muted">No categories available</Text>
-        ) : (
-          <HorizontalScrollRow contentClassName="pb-1" gapClassName="gap-3">
-            {topCategories.map((category) => (
-              <Pressable
-                key={category.id}
-                accessibilityRole="button"
-                accessibilityLabel={`Browse ${category.title}`}
-                onPress={() => onCategoryPress(category)}
-                className="active:opacity-90"
-              >
-                <ShopTile
-                  title={category.title}
-                  subtitle={category.subtitle ?? ""}
-                  bg={category.tileBg}
-                  icon={category.image}
-                  width={108}
-                />
-              </Pressable>
-            ))}
-          </HorizontalScrollRow>
-        )}
-      </View>
+      {shortcutTiles.length > 0 ? (
+        <View style={styles.section}>
+          <SearchSectionHeader
+            title="Shop by category"
+            action="See all"
+            onAction={openAllCategories}
+          />
+          <SearchCategoryRow
+            tiles={shortcutTiles}
+            width={width - GUTTER * 2}
+            onPress={openCategory}
+          />
+        </View>
+      ) : null}
 
-      <View className="mt-6 px-4">
-        <HomePromoBanner source={SEARCH_PROMO_BANNER} />
-      </View>
-
-      <View className="mt-6 px-4">
-        <SectionTitle title="Previously bought items" variant="plain" />
-        {previouslyBought.length === 0 ? (
-          <Text className="text-[14px] text-pillfly-muted">No purchase history yet.</Text>
-        ) : (
-          previouslyBought.map((product) => (
-            <ProductListRow
-              key={product.id}
-              title={product.title}
-              imageUrl={getProductImageUrl(product)}
-              onPress={() => goToResults(product.title)}
-            />
-          ))
-        )}
-      </View>
+      {orderAgain.length > 0 ? (
+        <View style={styles.section}>
+          <SearchSectionHeader
+            title="Order again"
+            action="View all"
+            onAction={openOrders}
+          />
+          <OrderAgainRow items={orderAgain} onOpen={openProduct} />
+        </View>
+      ) : null}
     </ScrollView>
   );
 
   return (
     <KeyboardAvoidingView
-      className="flex-1 bg-pillfly-background"
-      behavior={Platform.OS === "ios" ? "padding" : undefined}
-      style={{ paddingTop: insets.top }}
+      style={[styles.screen, { paddingTop: insets.top }]}
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
     >
       <SearchBar
         value={query}
@@ -315,10 +379,172 @@ export function SearchHomeScreen({ navigation }: Props) {
         onBack={onBack}
         onClear={onClear}
         onSubmit={onSubmit}
-        onPressCamera={onPressCamera}
+        onPressCamera={openCamera}
       />
 
       {isSearching ? suggestionsContent : discoveryContent}
+
+      {showCartBar ? (
+        <CartStickyBar
+          itemCount={itemCount}
+          label={stickyLabel}
+          onPressViewCart={openCart}
+        />
+      ) : null}
     </KeyboardAvoidingView>
   );
 }
+
+// Design (390 wide, field bottom at 104): "Recent searches" 36 below, chips 16 under the
+// title; 28 between sections.
+const styles = StyleSheet.create({
+  screen: {
+    flex: 1,
+    backgroundColor: C.page,
+  },
+  flex: {
+    flex: 1,
+  },
+  section: {
+    marginTop: 28,
+    paddingHorizontal: GUTTER,
+  },
+  suggestionsFor: {
+    paddingHorizontal: GUTTER,
+    paddingTop: 6,
+    paddingBottom: 8,
+    color: C.muted,
+    fontSize: 13,
+    lineHeight: 17,
+  },
+  suggestionsQuery: {
+    color: C.ink,
+    fontWeight: '700',
+  },
+  placeholderRow: {
+    height: 76,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingHorizontal: GUTTER,
+    borderBottomWidth: 1,
+    borderBottomColor: '#EEF2F5',
+  },
+  placeholderThumb: {
+    width: 52,
+    height: 52,
+    borderRadius: 12,
+    backgroundColor: '#EEF2F5',
+  },
+  placeholderLines: {
+    flex: 1,
+    gap: 8,
+  },
+  placeholderLine: {
+    height: 12,
+    borderRadius: 6,
+    backgroundColor: '#EEF2F5',
+  },
+  placeholderLong: {
+    width: '75%',
+  },
+  placeholderShort: {
+    width: '35%',
+  },
+  dimmed: {
+    opacity: 0.6,
+  },
+  keywordRow: {
+    minHeight: 50,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingHorizontal: GUTTER,
+    borderBottomWidth: 1,
+    borderBottomColor: '#EEF2F5',
+  },
+  keywordText: {
+    flex: 1,
+    color: C.ink,
+    fontSize: 15,
+    lineHeight: 19,
+    fontWeight: '700',
+  },
+  productRow: {
+    minHeight: 76,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingHorizontal: GUTTER,
+    paddingVertical: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: '#EEF2F5',
+  },
+  productThumb: {
+    width: 52,
+    height: 52,
+    padding: 4,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: C.cardBorder,
+    backgroundColor: C.white,
+    overflow: 'hidden',
+  },
+  productText: {
+    flex: 1,
+    minWidth: 0,
+  },
+  productTitle: {
+    color: C.ink,
+    fontSize: 14,
+    lineHeight: 18,
+    fontWeight: '700',
+  },
+  productBrand: {
+    marginTop: 2,
+    color: C.muted,
+    fontSize: 12,
+    lineHeight: 16,
+  },
+  noSuggestions: {
+    alignItems: 'center',
+    paddingHorizontal: GUTTER,
+    paddingVertical: 40,
+  },
+  noSuggestionsTitle: {
+    color: C.ink,
+    fontSize: 15,
+    lineHeight: 19,
+    fontWeight: '700',
+  },
+  noSuggestionsBody: {
+    marginTop: 4,
+    color: C.muted,
+    fontSize: 13,
+    lineHeight: 17,
+    textAlign: 'center',
+  },
+  viewAllBar: {
+    alignItems: 'center',
+    paddingTop: 12,
+    paddingHorizontal: GUTTER,
+    borderTopWidth: 1,
+    borderTopColor: '#EEF2F5',
+    backgroundColor: C.page,
+  },
+  viewAll: {
+    minWidth: 200,
+    height: 46,
+    paddingHorizontal: 28,
+    borderRadius: 23,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: C.blue,
+  },
+  viewAllText: {
+    color: C.white,
+    fontSize: 15,
+    lineHeight: 19,
+    fontWeight: '700',
+  },
+});

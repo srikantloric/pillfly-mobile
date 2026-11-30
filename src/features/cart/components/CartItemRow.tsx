@@ -1,84 +1,180 @@
-import React, { memo } from "react";
-import { Pressable, View } from "react-native";
-import { Text } from "@/components/ui/Text";
-import { Feather } from "@react-native-vector-icons/feather";
+import React, { memo } from 'react';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { Trash2 } from 'lucide-react-native';
 
-import { ProductImageWithPlaceholder } from "@/components/ui";
-import { formatInr } from "@/features/product/utils/productDisplay";
-import { colors } from "@/theme";
+import { ProductImageWithPlaceholder } from '@/components/ui';
+import { Text } from '@/components/ui/Text';
+import { colors } from '@/theme';
 
-import type { ResolvedCartLine } from "../types/cart.types";
+import type { ResolvedCartLine } from '../types/cart.types';
+import { discountPercentOff, formatRupees } from '../utils/cartPricing';
+import { QuantityStepper } from './QuantityStepper';
 
 type Props = {
   line: ResolvedCartLine;
-  onRemove?: (productId: string, variantId?: string) => void;
-  onPressQuantity?: (line: ResolvedCartLine) => void;
+  /** Thin rule under the row, between items. */
+  showDivider?: boolean;
+  onRemove: (line: ResolvedCartLine) => void;
+  onChangeQuantity: (line: ResolvedCartLine, quantity: number) => void;
 };
 
+/** Penpot "Item · …" in 07 – Cart: photo, name, pack, price with MRP and % off, stepper. */
 export const CartItemRow = memo(function CartItemRow({
   line,
+  showDivider = false,
   onRemove,
-  onPressQuantity,
+  onChangeQuantity,
 }: Props) {
-  const showStrike = line.mrp > line.salePrice;
+  const percentOff = discountPercentOff(line.mrp, line.salePrice);
 
   return (
-    <View className="border-b border-pillfly-line px-4 py-4">
-      <View className="flex-row gap-3">
-        <View className="h-[72px] w-[72px] items-center justify-center overflow-hidden rounded-lg border border-pillfly-line bg-pillfly-surface">
+    <View style={styles.row}>
+      <View style={styles.thumb}>
+        <View style={styles.thumbImage}>
           <ProductImageWithPlaceholder uri={line.imageUrl} className="h-full w-full" />
         </View>
+      </View>
 
-        <View className="min-w-0 flex-1">
-          <View className="flex-row items-start justify-between gap-2">
-            <Text className="flex-1 text-[14px] font-bold leading-5 text-pillfly-ink" numberOfLines={2}>
-              {line.title}
-            </Text>
-            {onRemove ? (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={`Remove ${line.title} from cart`}
-                onPress={() => onRemove(line.productId, line.variantId)}
-                className="h-8 w-8 items-center justify-center"
-              >
-                <Feather name="trash-2" size={18} color={colors.textSecondary} />
-              </Pressable>
+      <View style={styles.details}>
+        <Text style={styles.title} numberOfLines={2}>
+          {line.title}
+        </Text>
+        {line.subtitle ? (
+          <Text style={styles.pack} numberOfLines={1}>
+            {line.subtitle}
+          </Text>
+        ) : null}
+
+        <View style={styles.bottom}>
+          <View style={styles.prices}>
+            <Text style={styles.price}>{formatRupees(line.salePrice)}</Text>
+            {percentOff > 0 ? (
+              <>
+                <Text style={styles.mrp}>{formatRupees(line.mrp)}</Text>
+                <Text style={styles.off}>{percentOff}% off</Text>
+              </>
             ) : null}
           </View>
-
-          {line.subtitle ? (
-            <Text className="mt-1 text-[12px] text-pillfly-muted" numberOfLines={1}>
-              {line.subtitle}
-            </Text>
-          ) : null}
-
-          <View className="mt-2 flex-row items-center justify-between">
-            <View className="flex-row items-baseline gap-2">
-              <Text className="text-[15px] font-bold text-pillfly-ink">
-                {formatInr(line.salePrice)}
-              </Text>
-              {showStrike ? (
-                <Text className="text-[12px] text-pillfly-muted line-through">
-                  {formatInr(line.mrp)}
-                </Text>
-              ) : null}
-            </View>
-
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={`Change quantity for ${line.title}, currently ${line.quantity}`}
-              disabled={!onPressQuantity}
-              onPress={() => onPressQuantity?.(line)}
-              className="flex-row items-center gap-1 rounded-lg border border-pillfly-line px-3 py-1.5 active:opacity-80"
-            >
-              <Text className="text-[13px] font-semibold text-pillfly-ink">Qty {line.quantity}</Text>
-              <Feather name="chevron-down" size={14} color={colors.textSecondary} />
-            </Pressable>
-          </View>
+          <QuantityStepper
+            quantity={line.quantity}
+            title={line.title}
+            onChange={next => onChangeQuantity(line, next)}
+            onRemove={() => onRemove(line)}
+          />
         </View>
       </View>
+
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`Remove ${line.title} from cart`}
+        onPress={() => onRemove(line)}
+        hitSlop={8}
+        className="active:opacity-50"
+        style={styles.remove}
+      >
+        <Trash2 size={17} color={colors.iconMuted} strokeWidth={2} absoluteStrokeWidth />
+      </Pressable>
+
+      {showDivider ? <View style={styles.divider} /> : null}
     </View>
   );
 });
 
-CartItemRow.displayName = "CartItemRow";
+CartItemRow.displayName = 'CartItemRow';
+
+// Design (row 350 × 108): photo 64 at (16, 18) with a 52 image; text from x 92, name
+// 196 wide; stepper 34 tall ending 8 above the row's bottom; bin 28 at (308, 12).
+const styles = StyleSheet.create({
+  row: {
+    flexDirection: 'row',
+    paddingTop: 16,
+    paddingBottom: 8,
+    paddingHorizontal: 16,
+  },
+  thumb: {
+    width: 64,
+    height: 64,
+    marginTop: 2,
+    marginRight: 12,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+  },
+  thumbImage: {
+    width: 52,
+    height: 52,
+  },
+  details: {
+    flex: 1,
+    minWidth: 0,
+  },
+  title: {
+    marginRight: 46,
+    color: colors.textPrimary,
+    fontSize: 14,
+    lineHeight: 18,
+    fontWeight: '700',
+  },
+  pack: {
+    marginTop: 3,
+    marginRight: 46,
+    color: colors.textSecondary,
+    fontSize: 12,
+    lineHeight: 15,
+    fontWeight: '500',
+  },
+  bottom: {
+    marginTop: 14,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  prices: {
+    flexShrink: 1,
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'baseline',
+    columnGap: 6,
+  },
+  price: {
+    color: colors.textPrimary,
+    fontSize: 15,
+    lineHeight: 18,
+    fontWeight: '800',
+  },
+  mrp: {
+    color: colors.textMuted,
+    fontSize: 12,
+    lineHeight: 15,
+    fontWeight: '500',
+    textDecorationLine: 'line-through',
+  },
+  off: {
+    color: colors.textSuccess,
+    fontSize: 12,
+    lineHeight: 15,
+    fontWeight: '700',
+  },
+  remove: {
+    position: 'absolute',
+    top: 12,
+    right: 14,
+    width: 28,
+    height: 28,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  divider: {
+    position: 'absolute',
+    left: 16,
+    right: 16,
+    bottom: 0,
+    height: 1,
+    backgroundColor: colors.divider,
+  },
+});

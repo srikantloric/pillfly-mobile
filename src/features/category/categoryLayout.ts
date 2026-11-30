@@ -155,7 +155,8 @@ export function toSeasonalStore(category: Category): SeasonalStore {
   return { category, season, badge: category.title.toUpperCase(), ...copy };
 }
 
-function tileFor(category: Category, index: number): CategoryTile {
+/** A category's tile: its art, colours, badge and display name (by slug). */
+export function categoryTile(category: Category, index = 0): CategoryTile {
   const slug = category.slug ?? '';
   const visual = CATEGORY_VISUALS[slug] ?? {
     tileBg: FALLBACK_TINTS[index % FALLBACK_TINTS.length],
@@ -189,14 +190,14 @@ export function buildCategoryLayout(categories: readonly Category[]): CategorySc
         key: definition.key,
         title: definition.title,
         layout: definition.layout,
-        tiles: members.map(tileFor),
+        tiles: members.map((category, index) => categoryTile(category, index)),
       });
     }
   }
 
   const rest = categories.filter((category) => !placed.has(category));
   if (rest.length > 0) {
-    sections.push({ key: 'more', title: 'More categories', layout: 'grid', tiles: rest.map(tileFor) });
+    sections.push({ key: 'more', title: 'More categories', layout: 'grid', tiles: rest.map((category, index) => categoryTile(category, index)) });
   }
 
   return { featured: store ? toSeasonalStore(store) : null, sections };

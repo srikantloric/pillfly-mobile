@@ -1,10 +1,12 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { Alert, Pressable, ScrollView, View } from "react-native";
+import { Pressable, ScrollView, View } from "react-native";
 import { Text } from "@/components/ui/Text";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import type { NavigationProp, ParamListBase } from "@react-navigation/native";
+import { CircleX, RotateCcw } from "lucide-react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { showDialog } from "@/components/feedback";
 import { useSharedHeaderNavigation } from "@/components/header";
 import { BouncingDotsLoader, ProductImageWithPlaceholder } from "@/components/ui";
 import { useCartSummary } from "@/features/cart";
@@ -207,38 +209,44 @@ export function OrderDetailScreen({ navigation, route }: Props) {
       return;
     }
 
-    Alert.alert("Cancel order", "Cancel this order?", [
-      { text: "Keep order", style: "cancel" },
-      {
-        text: "Cancel order",
-        style: "destructive",
-        onPress: () => {
-          setBusy("cancel");
-          setError(null);
-          reconcileOrderAfterMutation({
-            orderId,
-            mutate: () => cancelCustomerOrder(orderId),
-            getOrder: getCustomerOrder,
-            onMutation: (result) => {
-              setOrder(result.order);
-              setRefundDenied(false);
-            },
-          })
-            .then(({ order: next, reconcileError }) => {
-              applyReconciledOrder(next);
-              if (reconcileError != null) {
-                setError(errorMessage(reconcileError));
-              }
+    showDialog({
+      tone: "danger",
+      icon: CircleX,
+      title: "Cancel this order?",
+      message: "You'll need to place it again if you change your mind.",
+      actions: [
+        { label: "Keep order", style: "cancel" },
+        {
+          label: "Cancel order",
+          style: "destructive",
+          onPress: () => {
+            setBusy("cancel");
+            setError(null);
+            reconcileOrderAfterMutation({
+              orderId,
+              mutate: () => cancelCustomerOrder(orderId),
+              getOrder: getCustomerOrder,
+              onMutation: (result) => {
+                setOrder(result.order);
+                setRefundDenied(false);
+              },
             })
-            .catch((caught: unknown) => {
-              setError(errorMessage(caught));
-            })
-            .finally(() => {
-              setBusy(null);
-            });
+              .then(({ order: next, reconcileError }) => {
+                applyReconciledOrder(next);
+                if (reconcileError != null) {
+                  setError(errorMessage(reconcileError));
+                }
+              })
+              .catch((caught: unknown) => {
+                setError(errorMessage(caught));
+              })
+              .finally(() => {
+                setBusy(null);
+              });
+          },
         },
-      },
-    ]);
+      ],
+    });
   }, [applyReconciledOrder, busy, orderId]);
 
   const onRefund = useCallback(() => {
@@ -246,41 +254,47 @@ export function OrderDetailScreen({ navigation, route }: Props) {
       return;
     }
 
-    Alert.alert("Request refund", "Request a refund for this order?", [
-      { text: "Not now", style: "cancel" },
-      {
-        text: "Request refund",
-        onPress: () => {
-          setBusy("refund");
-          setError(null);
-          reconcileOrderAfterMutation({
-            orderId,
-            mutate: () => refundCustomerOrder(orderId),
-            getOrder: getCustomerOrder,
-            onMutation: (result) => {
-              setOrder(result.order);
-              setRefund(result.refund);
-              setRefundDenied(false);
-            },
-          })
-            .then(({ order: next, reconcileError }) => {
-              applyReconciledOrder(next);
-              if (reconcileError != null) {
-                setError(errorMessage(reconcileError));
-              }
+    showDialog({
+      tone: "primary",
+      icon: RotateCcw,
+      title: "Request a refund?",
+      message: "We'll send a refund request for this order.",
+      actions: [
+        { label: "Not now", style: "cancel" },
+        {
+          label: "Request",
+          onPress: () => {
+            setBusy("refund");
+            setError(null);
+            reconcileOrderAfterMutation({
+              orderId,
+              mutate: () => refundCustomerOrder(orderId),
+              getOrder: getCustomerOrder,
+              onMutation: (result) => {
+                setOrder(result.order);
+                setRefund(result.refund);
+                setRefundDenied(false);
+              },
             })
-            .catch((caught: unknown) => {
-              setError(errorMessage(caught));
-              if (isRefundClientRejection(caught)) {
-                setRefundDenied(true);
-              }
-            })
-            .finally(() => {
-              setBusy(null);
-            });
+              .then(({ order: next, reconcileError }) => {
+                applyReconciledOrder(next);
+                if (reconcileError != null) {
+                  setError(errorMessage(reconcileError));
+                }
+              })
+              .catch((caught: unknown) => {
+                setError(errorMessage(caught));
+                if (isRefundClientRejection(caught)) {
+                  setRefundDenied(true);
+                }
+              })
+              .finally(() => {
+                setBusy(null);
+              });
+          },
         },
-      },
-    ]);
+      ],
+    });
   }, [applyReconciledOrder, busy, orderId, refundDenied]);
 
   const header = (

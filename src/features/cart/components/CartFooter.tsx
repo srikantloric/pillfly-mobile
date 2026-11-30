@@ -1,10 +1,12 @@
-import React from "react";
-import { Pressable, View } from "react-native";
-import { Text } from "@/components/ui/Text";
-import { Feather } from "@react-native-vector-icons/feather";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import React from 'react';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { ArrowRight } from 'lucide-react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { formatCartTotal } from "../utils/cartPricing";
+import { Text } from '@/components/ui/Text';
+import { colors } from '@/theme';
+
+import { formatCartTotal } from '../utils/cartPricing';
 
 type Props = {
   totalAmount: number;
@@ -14,7 +16,7 @@ type Props = {
   onPressPrimary: () => void;
 };
 
-
+/** Penpot "Checkout Footer" bottom row: total with "View bill", and the navy CTA. */
 export function CartFooter({
   totalAmount,
   primaryLabel,
@@ -25,40 +27,85 @@ export function CartFooter({
   const insets = useSafeAreaInsets();
 
   return (
-    <View
-      className="flex-row items-center justify-between border-t border-pillfly-line bg-pillfly-surface px-4 py-3"
-      style={{ paddingBottom: insets.bottom + 12 }}
-    >
-      <View>
-        <Text className="text-[20px] font-bold text-pillfly-ink">{formatCartTotal(totalAmount)}</Text>
+    <View style={[styles.footer, { paddingBottom: insets.bottom + 12 }]}>
+      <View style={styles.totals}>
+        <Text style={styles.total}>{formatCartTotal(totalAmount)}</Text>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="View bill"
           onPress={onPressViewBill}
           hitSlop={8}
+          className="active:opacity-60"
         >
-          <Text className="mt-0.5 text-[13px] font-semibold text-pillfly-ink underline">
-            View Bill
-          </Text>
+          <Text style={styles.viewBill}>View bill</Text>
         </Pressable>
       </View>
 
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={primaryLabel}
+        accessibilityState={{ disabled: primaryDisabled }}
         disabled={primaryDisabled}
         onPress={onPressPrimary}
-        className={`min-w-[160px] max-w-[210px] flex-row items-center justify-center gap-2 rounded-xl bg-pillfly-primary px-4 py-3.5 ${
-          primaryDisabled ? "opacity-60" : "active:opacity-90"
-        }`}
+        className={primaryDisabled ? undefined : 'active:opacity-90'}
+        style={[styles.cta, primaryDisabled && styles.ctaDisabled]}
       >
-        <Text className="shrink text-center text-[14px] font-bold text-white" numberOfLines={2}>
+        <Text style={styles.ctaText} numberOfLines={1}>
           {primaryLabel}
         </Text>
-        <View className="h-7 w-7 items-center justify-center rounded-full bg-white">
-          <Feather name="arrow-right" size={16} color="#0D9488" />
-        </View>
+        <ArrowRight size={18} color={colors.textInverse} strokeWidth={2.4} absoluteStrokeWidth />
       </Pressable>
     </View>
   );
 }
+
+// Design: total 20/800 with "View bill" under it; CTA 196 × 52, radius 16.
+const styles = StyleSheet.create({
+  footer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 16,
+    paddingTop: 10,
+    paddingHorizontal: 20,
+    backgroundColor: colors.surface,
+  },
+  totals: {
+    flexShrink: 1,
+  },
+  total: {
+    color: colors.textPrimary,
+    fontSize: 20,
+    lineHeight: 24,
+    fontWeight: '800',
+  },
+  viewBill: {
+    marginTop: 4,
+    color: colors.primary,
+    fontSize: 12,
+    lineHeight: 15,
+    fontWeight: '700',
+    textDecorationLine: 'underline',
+  },
+  cta: {
+    minWidth: 196,
+    height: 52,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    paddingHorizontal: 20,
+    borderRadius: 16,
+    backgroundColor: colors.primary,
+  },
+  ctaDisabled: {
+    opacity: 0.6,
+  },
+  ctaText: {
+    flexShrink: 1,
+    color: colors.textInverse,
+    fontSize: 15,
+    lineHeight: 18,
+    fontWeight: '700',
+  },
+});

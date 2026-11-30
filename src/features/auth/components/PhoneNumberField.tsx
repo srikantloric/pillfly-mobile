@@ -1,7 +1,8 @@
 import React, { forwardRef, useCallback, useState } from 'react';
-import { Alert, Pressable, StyleSheet, View } from 'react-native';
-import { ChevronDown } from 'lucide-react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { ChevronDown, Smartphone } from 'lucide-react-native';
 
+import { showDialog } from '@/components/feedback';
 import { Text, TextInput } from '@/components/ui/Text';
 
 import {
@@ -34,12 +35,12 @@ function IndiaFlag() {
 }
 
 function showCountryInfo() {
-  Alert.alert(
-    'Indian numbers only',
-    'Pillfly works with Indian (+91) mobile numbers for now.',
-    [{ text: 'OK' }],
-    { cancelable: true },
-  );
+  showDialog({
+    tone: 'info',
+    icon: Smartphone,
+    title: 'Indian numbers only',
+    message: 'Pillfly works with Indian (+91) mobile numbers for now.',
+  });
 }
 
 /**

@@ -19,6 +19,17 @@ export function getDefaultVariant(product: HealthcareProduct) {
   return product.variants.find((v) => v.isDefault) ?? product.variants[0];
 }
 
+/**
+ * The variant a listing card adds to the cart: a medicine's own variant, or the default
+ * variant a healthcare card shows the price and pack of.
+ */
+export function getListingVariantId(product: Product): string | undefined {
+  if (isMedicineProduct(product)) {
+    return product.variantId;
+  }
+  return getDefaultVariant(product)?.id;
+}
+
 export function getProductImageUrl(product: Product): string | undefined {
   if (isMedicineProduct(product)) {
     return product.images[0]?.url;

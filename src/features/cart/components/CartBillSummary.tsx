@@ -1,86 +1,161 @@
-import React from "react";
-import { View } from "react-native";
-import { Text } from "@/components/ui/Text";
+import React from 'react';
+import { StyleSheet, View } from 'react-native';
+import { BadgeCheck } from 'lucide-react-native';
 
-import { formatInr } from "@/features/product/utils/productDisplay";
+import { Text } from '@/components/ui/Text';
+import { colors } from '@/theme';
 
-import type { CartBill } from "../types/cart.types";
+import type { CartBill } from '../types/cart.types';
+import { formatRupees } from '../utils/cartPricing';
 
 type Props = {
   bill: CartBill;
+  /** First row's label; checkout uses "Item total" when showing the server's subtotal. */
+  itemTotalLabel?: string;
 };
 
 function BillRow({
   label,
   amount,
-  strikethroughAmount,
-  tone = "default",
+  discount = false,
 }: {
   label: string;
   amount: number;
-  strikethroughAmount?: number;
-  tone?: "default" | "discount" | "total";
+  discount?: boolean;
 }) {
-  const isDiscount = tone === "discount";
-  const isTotal = tone === "total";
-  const displayAmount = isDiscount ? `- ${formatInr(Math.abs(amount))}` : formatInr(amount);
-
   return (
-    <View className="flex-row items-center justify-between py-2">
-      <Text
-        className={`text-[14px] ${isTotal ? "font-bold text-pillfly-ink" : "text-pillfly-muted"}`}
-      >
-        {label}
+    <View style={styles.row}>
+      <Text style={styles.rowLabel}>{label}</Text>
+      <Text style={[styles.rowAmount, discount && styles.discount]}>
+        {discount ? `−${formatRupees(amount)}` : formatRupees(amount)}
       </Text>
-      <View className="flex-row items-center gap-2">
-        {strikethroughAmount != null && strikethroughAmount > 0 ? (
-          <Text className="text-[13px] text-pillfly-muted line-through">
-            {formatInr(strikethroughAmount)}
-          </Text>
-        ) : null}
-        <Text
-          className={`text-[14px] ${
-            isTotal
-              ? "font-bold text-pillfly-ink"
-              : isDiscount
-                ? "font-semibold text-pillfly-icon-green"
-                : "font-semibold text-pillfly-ink"
-          }`}
-        >
-          {displayAmount}
-        </Text>
-      </View>
     </View>
   );
 }
 
-export function CartBillSummary({ bill }: Props) {
+/**
+ * Penpot "Bill summary": MRP total, product discount, "To pay" and a green savings band.
+ * The design's coupon and delivery-fee rows are left out until the app has those.
+ */
+export function CartBillSummary({ bill, itemTotalLabel = 'Item total (MRP)' }: Props) {
   return (
-    <View className="mx-4 mt-4 overflow-hidden rounded-xl border border-pillfly-line bg-pillfly-surface">
-      <View className="border-b border-dashed border-pillfly-line px-4 py-3">
-        <Text className="text-[15px] font-bold text-pillfly-ink">Bill Summary</Text>
-      </View>
+    <View style={styles.card}>
+      <View style={styles.body}>
+        <Text style={styles.title} accessibilityRole="header">
+          Bill summary
+        </Text>
 
-      <View className="px-4 py-2">
-        {bill.lines.map((line) => (
-          <BillRow
-            key={line.id}
-            label={line.label}
-            amount={line.amount}
-            strikethroughAmount={line.strikethroughAmount}
-            tone={line.tone}
-          />
-        ))}
+        <View style={styles.rows}>
+          <BillRow label={itemTotalLabel} amount={bill.mrpTotal} />
+          {bill.discountTotal > 0 ? (
+            <BillRow label="Product discount" amount={bill.discountTotal} discount />
+          ) : null}
+        </View>
+
+        <View style={styles.divider} />
+
+        <View style={styles.totalRow}>
+          <Text style={styles.totalLabel}>To pay</Text>
+          <Text style={styles.total}>{formatRupees(bill.amountToPay)}</Text>
+        </View>
       </View>
 
       {bill.savingsTotal > 0 ? (
-        <View className="flex-row items-center justify-between bg-pillfly-primary px-4 py-3">
-          <Text className="text-[13px] font-semibold text-white">
-            ₹{bill.savingsTotal.toFixed(0)} Saved on this order
+        <View style={styles.savings}>
+          <BadgeCheck size={18} color={colors.textSuccess} strokeWidth={2.2} absoluteStrokeWidth />
+          <Text style={styles.savingsText}>
+            You're saving {formatRupees(bill.savingsTotal)} on this order
           </Text>
-          <Text className="text-[13px] text-white">›</Text>
         </View>
       ) : null}
     </View>
   );
 }
+
+// Design: title at 16; rows from 52, 30 apart; rule 18 under the last row; savings band
+// 46 tall.
+const styles = StyleSheet.create({
+  card: {
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
+    overflow: 'hidden',
+  },
+  body: {
+    paddingTop: 15,
+    paddingHorizontal: 16,
+    paddingBottom: 16,
+  },
+  title: {
+    color: colors.textPrimary,
+    fontSize: 15,
+    lineHeight: 18,
+    fontWeight: '800',
+  },
+  rows: {
+    marginTop: 18,
+    gap: 14,
+  },
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+  },
+  rowLabel: {
+    flexShrink: 1,
+    color: colors.textSecondary,
+    fontSize: 13,
+    lineHeight: 16,
+    fontWeight: '500',
+  },
+  rowAmount: {
+    color: colors.textPrimary,
+    fontSize: 13,
+    lineHeight: 16,
+    fontWeight: '700',
+  },
+  discount: {
+    color: colors.textSuccess,
+  },
+  divider: {
+    marginTop: 18,
+    height: 1,
+    backgroundColor: colors.divider,
+  },
+  totalRow: {
+    marginTop: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  totalLabel: {
+    color: colors.textPrimary,
+    fontSize: 15,
+    lineHeight: 18,
+    fontWeight: '800',
+  },
+  total: {
+    color: colors.textPrimary,
+    fontSize: 16,
+    lineHeight: 20,
+    fontWeight: '800',
+  },
+  savings: {
+    minHeight: 46,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    backgroundColor: colors.accentTint,
+  },
+  savingsText: {
+    flexShrink: 1,
+    color: colors.textSuccess,
+    fontSize: 13,
+    lineHeight: 16,
+    fontWeight: '700',
+  },
+});

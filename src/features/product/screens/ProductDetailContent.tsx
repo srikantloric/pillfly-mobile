@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  Alert,
   Animated,
   ScrollView,
   Pressable,
@@ -9,6 +8,8 @@ import {
   type NativeScrollEvent,
   type NativeSyntheticEvent,
 } from "react-native";
+import { Rocket } from "lucide-react-native";
+import { showDialog } from "@/components/feedback";
 import { Text } from "@/components/ui/Text";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { Feather } from "@react-native-vector-icons/feather";
@@ -157,7 +158,12 @@ export function ProductDetailContent({ product, navigation, onReady }: Props) {
   }, [activeVariant, product]);
 
   const showFeatureComingSoon = useCallback(() => {
-    Alert.alert("Coming soon", "This feature will be available soon.");
+    showDialog({
+      tone: "info",
+      icon: Rocket,
+      title: "Coming soon",
+      message: "This feature is on its way. We'll let you know when it's ready.",
+    });
   }, []);
 
   const onPressBack = useCallback(() => {

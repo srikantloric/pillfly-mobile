@@ -1,5 +1,6 @@
-import { Alert } from 'react-native';
 import Clipboard from '@react-native-clipboard/clipboard';
+
+import { toast } from '@/components/feedback';
 
 export async function copyToClipboard(
   text: string,
@@ -12,10 +13,10 @@ export async function copyToClipboard(
 
   try {
     Clipboard.setString(value);
-    Alert.alert('Copied', successMessage);
+    toast.success(successMessage);
     return true;
   } catch {
-    Alert.alert('Unable to copy', 'Please try again.');
+    toast.error("Couldn't copy. Try again.");
     return false;
   }
 }
