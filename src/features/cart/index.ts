@@ -12,7 +12,6 @@ export {
 
 export type {
   CartBill,
-  CartBillLine,
   CartLineItem,
   DeliveryAddress,
   ResolvedCartLine,

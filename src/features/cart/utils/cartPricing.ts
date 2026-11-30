@@ -1,21 +1,31 @@
 import { productService } from "@/features/product/services/product.service";
 import type { ProductVariant } from "@/features/product/types/product";
+import { formatPackLabel } from "@/features/product/utils/packLabel";
 import {
   formatInr,
   getProductImageUrl,
-  getProductPackLabel,
   getProductPricing,
   isHealthcareProduct,
 } from "@/features/product/utils/productDisplay";
-import {
-  getSelectedOptionLabel,
-  isVariantAvailable,
-} from "@/features/product/utils/variantSelection";
+import { isVariantAvailable } from "@/features/product/utils/variantSelection";
 
 import type { CartBill, CartLineItem, ResolvedCartLine } from "../types/cart.types";
 
 function roundMoney(value: number): number {
   return Math.round(value * 100) / 100;
+}
+
+/** "₹206" for whole rupees, "₹44.50" otherwise. */
+export function formatRupees(amount: number): string {
+  return formatInr(amount).replace(/\.00$/, "");
+}
+
+/** Whole-number "% off" of the MRP; 0 when there is no discount. */
+export function discountPercentOff(mrp: number, salePrice: number): number {
+  if (mrp <= 0 || salePrice >= mrp) {
+    return 0;
+  }
+  return Math.round(((mrp - salePrice) / mrp) * 100);
 }
 
 function variantPricing(variant: ProductVariant) {
@@ -41,7 +51,7 @@ export function resolveCartLines(items: readonly CartLineItem[]): ResolvedCartLi
     }
 
     let pricing = getProductPricing(product);
-    let subtitle = getProductPackLabel(product);
+    const subtitle = formatPackLabel(product, item.variantId);
     let imageUrl = getProductImageUrl(product);
 
     if (isHealthcareProduct(product) && item.variantId) {
@@ -53,8 +63,6 @@ export function resolveCartLines(items: readonly CartLineItem[]): ResolvedCartLi
         }
 
         pricing = selectedPricing;
-        const label = getSelectedOptionLabel(product, variant);
-        subtitle = label ? `${label.name}: ${label.value}` : subtitle;
         imageUrl = variant.images[0]?.url ?? imageUrl;
       }
     }
@@ -96,35 +104,17 @@ export function buildCartBill(items: readonly CartLineItem[]): CartBill | null {
   const amountToPay = discountedValue;
   const savingsTotal = discountTotal;
 
-  const lines: CartBill["lines"] = [
-    { id: "mrp", label: "MRP", amount: mrpTotal, tone: "default" },
-    {
-      id: "discount",
-      label: "Discount",
-      amount: -discountTotal,
-      tone: "discount",
-    },
-    { id: "discounted", label: "Discounted Value", amount: discountedValue, tone: "default" },
-    {
-      id: "total",
-      label: "Amount to be paid",
-      amount: amountToPay,
-      tone: "total",
-    },
-  ];
-
   return {
     mrpTotal,
     discountTotal,
     discountedValue,
     amountToPay,
     savingsTotal,
-    lines,
   };
 }
 
 export function formatCartTotal(amount: number): string {
-  return formatInr(amount);
+  return formatRupees(amount);
 }
 
 export function getCartItemCount(items: readonly CartLineItem[]): number {

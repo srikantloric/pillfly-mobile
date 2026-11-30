@@ -1,14 +1,13 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { Pressable, ScrollView, View } from "react-native";
-import { Text } from "@/components/ui/Text";
+import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { useNavigation, type NavigationProp, type ParamListBase } from "@react-navigation/native";
-import { Feather } from "@react-native-vector-icons/feather";
+import { CircleCheck } from "lucide-react-native";
 import RazorpayCheckout from "react-native-razorpay";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { navigateToOrdersTab } from "@/navigation/navigateShared";
-import { addressLabelText, addressSummaryLine } from "@/features/address/utils/addressSelection";
-import { isCustomerAddress } from "@/features/address/types/address.types";
+import { Text } from "@/components/ui/Text";
+import { AddressPickerSheet } from "@/features/address/components/AddressPickerSheet";
+import { isCustomerAddress, type CustomerAddress } from "@/features/address/types/address.types";
 import { createCustomerOrder, verifyOrderPayment } from "@/features/order/api/order.api";
 import { toOrderItems } from "@/features/order/utils/orderItems";
 import {
@@ -17,17 +16,40 @@ import {
   toRazorpayVerifyInput,
 } from "@/features/order/utils/razorpayCheckout";
 import type { CreateOrderResponse, VerifyPaymentResponse } from "@/features/order/types/order.types";
-import { formatInr } from "@/features/product/utils/productDisplay";
+import { navigateToOrdersTab } from "@/navigation/navigateShared";
 import { colors } from "@/theme";
 
-import { CartBillSummary, CartItemRow } from "../components";
+import {
+  CartBillSummary,
+  CartTrustNote,
+  CheckoutHeader,
+  CheckoutItemsCard,
+  CheckoutPayFooter,
+  CheckoutSectionHeader,
+  DeliveryAddressCard,
+} from "../components";
+import { useAddressPicker } from "../hooks/useAddressPicker";
 import { useCartSummary } from "../hooks/useCartSummary";
 import { useCartStore } from "../store/cart.store";
+import type { CartBill } from "../types/cart.types";
+import { formatRupees } from "../utils/cartPricing";
 
 const MISSING_ITEM_MESSAGE = "Each item needs a product, variant, SKU, and a quantity of at least 1.";
 
+/** The server's subtotal and total, when they differ from what the cart worked out. */
+function serverBill(order: CreateOrderResponse["order"]): CartBill {
+  return {
+    mrpTotal: order.subtotal,
+    discountTotal: 0,
+    discountedValue: order.subtotal,
+    amountToPay: order.totalAmount,
+    savingsTotal: 0,
+  };
+}
+
 export function CheckoutScreen() {
   const navigation = useNavigation<NavigationProp<ParamListBase>>();
+  const insets = useSafeAreaInsets();
   const items = useCartStore((state) => state.items);
   const deliveryAddress = useCartStore((state) => state.deliveryAddress);
   const selectedAddress = isCustomerAddress(deliveryAddress) ? deliveryAddress : null;
@@ -38,13 +60,26 @@ export function CheckoutScreen() {
   const [paid, setPaid] = useState<VerifyPaymentResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  const { open: openAddressPicker, sheetProps: addressSheetProps } = useAddressPicker({
+    onAddAddress: useCallback(() => navigation.navigate("AddressForm"), [navigation]),
+    onEditAddress: useCallback(
+      (address: CustomerAddress) => navigation.navigate("AddressForm", { addressId: address.id }),
+      [navigation],
+    ),
+  });
+
   const orderItems = toOrderItems(items);
-  const displayTotal = created?.order.totalAmount ?? bill?.amountToPay;
   const waiting = !persistHydrated || isResolving;
   const canPay =
     !submitting &&
     paid == null &&
     (created != null || (selectedAddress != null && orderItems != null && !waiting));
+
+  // Once the order exists the server's numbers are what Razorpay charges.
+  const serverDiffers =
+    created != null && bill != null && Math.abs(created.order.totalAmount - bill.amountToPay) >= 0.01;
+  const shownBill = created && (serverDiffers || !bill) ? serverBill(created.order) : bill;
+  const displayTotal = created?.order.totalAmount ?? bill?.amountToPay;
 
   useEffect(() => {
     if (!paid) {
@@ -53,6 +88,12 @@ export function CheckoutScreen() {
 
     useCartStore.setState({ items: [] });
   }, [paid]);
+
+  const onBack = useCallback(() => {
+    if (navigation.canGoBack()) {
+      navigation.goBack();
+    }
+  }, [navigation]);
 
   const onContinue = useCallback(() => {
     const address = selectedAddress;
@@ -115,12 +156,15 @@ export function CheckoutScreen() {
 
   if (paid) {
     return (
-      <SafeAreaView className="flex-1 items-center justify-center bg-pillfly-background px-8" edges={["bottom"]}>
-        <Text className="text-center text-[18px] font-bold text-pillfly-ink">Payment confirmed</Text>
-        <Text className="mt-2 text-center text-[14px] text-pillfly-muted">Order {paid.order.id}</Text>
-        <Text className="mt-2 text-[20px] font-bold text-pillfly-ink">
-          {formatInr(paid.order.totalAmount)}
+      <View style={[styles.page, styles.done, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
+        <View style={styles.doneIcon}>
+          <CircleCheck size={36} color={colors.textSuccess} strokeWidth={2.2} absoluteStrokeWidth />
+        </View>
+        <Text style={styles.doneTitle} accessibilityRole="header">
+          Payment confirmed
         </Text>
+        <Text style={styles.doneBody}>Order {paid.order.id}</Text>
+        <Text style={styles.doneTotal}>{formatRupees(paid.order.totalAmount)}</Text>
         <Pressable
           accessibilityRole="button"
           onPress={() =>
@@ -129,118 +173,209 @@ export function CheckoutScreen() {
               params: { orderId: paid.order.id },
             })
           }
-          className="mt-6 rounded-xl bg-pillfly-primary px-5 py-3.5 active:opacity-90"
+          className="active:opacity-90"
+          style={styles.primaryButton}
         >
-          <Text className="text-[14px] font-bold text-white">View order</Text>
+          <Text style={styles.primaryButtonText}>View order</Text>
         </Pressable>
-      </SafeAreaView>
+      </View>
     );
   }
 
   if (!persistHydrated || (hasPersistedItems && resolvedLines.length === 0 && isResolving)) {
     return (
-      <View className="flex-1 items-center justify-center bg-pillfly-background px-8">
-        <Text className="text-[18px] font-bold text-pillfly-ink">Loading checkout</Text>
+      <View style={styles.page}>
+        <CheckoutHeader current="Review" onPressBack={onBack} />
+        <View style={styles.message}>
+          <Text style={styles.messageTitle}>Loading checkout</Text>
+        </View>
       </View>
     );
   }
 
   if (resolvedLines.length === 0) {
     return (
-      <View className="flex-1 items-center justify-center bg-pillfly-background px-8">
-        <Text className="text-center text-[18px] font-bold text-pillfly-ink">
-          {hasPersistedItems ? "Unable to load cart items" : "Your cart is empty"}
-        </Text>
-        {hasPersistedItems ? (
-          <Pressable
-            accessibilityRole="button"
-            onPress={retryResolve}
-            className="mt-4 rounded-xl bg-pillfly-primary px-5 py-3 active:opacity-90"
-          >
-            <Text className="text-[15px] font-bold text-white">Retry</Text>
-          </Pressable>
-        ) : null}
+      <View style={styles.page}>
+        <CheckoutHeader current="Review" onPressBack={onBack} />
+        <View style={styles.message}>
+          <Text style={styles.messageTitle}>
+            {hasPersistedItems ? "Unable to load cart items" : "Your cart is empty"}
+          </Text>
+          {hasPersistedItems ? (
+            <Pressable
+              accessibilityRole="button"
+              onPress={retryResolve}
+              className="active:opacity-90"
+              style={styles.primaryButton}
+            >
+              <Text style={styles.primaryButtonText}>Retry</Text>
+            </Pressable>
+          ) : null}
+        </View>
       </View>
     );
   }
 
-  const buttonLabel = submitting && !created ? "Creating order..." : "Continue to Pay";
+  const busyLabel = submitting
+    ? created
+      ? "Processing payment…"
+      : "Creating order…"
+    : undefined;
 
   return (
-    <SafeAreaView className="flex-1 bg-pillfly-background" edges={["bottom"]}>
-      <ScrollView className="flex-1" showsVerticalScrollIndicator={false}>
-        {selectedAddress ? (
-          <View className="mx-4 mt-4 flex-row items-center gap-3 rounded-xl border border-pillfly-line bg-pillfly-surface px-4 py-3">
-            <Feather name="map-pin" size={18} color={colors.primary} />
-            <View className="min-w-0 flex-1">
-              <Text className="text-[14px] font-bold text-pillfly-ink" numberOfLines={1}>
-                Deliver to {addressLabelText(selectedAddress.label)} ({selectedAddress.postalCode})
-              </Text>
-              <Text className="mt-0.5 text-[12px] text-pillfly-muted" numberOfLines={2}>
-                {addressSummaryLine(selectedAddress)}
-              </Text>
-            </View>
-          </View>
-        ) : (
-          <Text className="mx-4 mt-4 text-[14px] text-pillfly-muted">
-            Add a delivery address from the cart before placing the order.
-          </Text>
-        )}
+    <View style={styles.page}>
+      <CheckoutHeader current="Review" onPressBack={onBack} />
 
-        <View className="mx-4 mt-4 overflow-hidden rounded-xl border border-pillfly-line bg-pillfly-surface">
-          {resolvedLines.map((line) => (
-            <CartItemRow key={`${line.productId}:${line.variantId ?? ""}`} line={line} />
-          ))}
+      <ScrollView
+        style={styles.scroll}
+        contentContainerStyle={styles.content}
+        showsVerticalScrollIndicator={false}
+      >
+        <View>
+          <CheckoutSectionHeader
+            title="Delivery"
+            // The order is tied to its address once created, so it can't change after that.
+            action={created ? undefined : selectedAddress ? "Change" : "Add"}
+            onAction={openAddressPicker}
+          />
+          <DeliveryAddressCard address={selectedAddress} />
         </View>
 
-        {created ? (
-          <View className="mx-4 mt-4 mb-4 overflow-hidden rounded-xl border border-pillfly-line bg-pillfly-surface">
-            <View className="border-b border-dashed border-pillfly-line px-4 py-3">
-              <Text className="text-[15px] font-bold text-pillfly-ink">Bill Summary</Text>
-            </View>
-            <View className="px-4 py-2">
-              <View className="flex-row items-center justify-between py-2">
-                <Text className="text-[14px] text-pillfly-muted">Subtotal</Text>
-                <Text className="text-[14px] font-semibold text-pillfly-ink">
-                  {formatInr(created.order.subtotal)}
-                </Text>
-              </View>
-              <View className="flex-row items-center justify-between py-2">
-                <Text className="text-[14px] font-bold text-pillfly-ink">Amount to be paid</Text>
-                <Text className="text-[14px] font-bold text-pillfly-ink">
-                  {formatInr(created.order.totalAmount)}
-                </Text>
-              </View>
-            </View>
-          </View>
-        ) : bill ? (
-          <View className="mb-4">
-            <CartBillSummary bill={bill} />
-          </View>
+        <View>
+          <CheckoutSectionHeader
+            title={`Items (${resolvedLines.length})`}
+            action="Edit cart"
+            onAction={onBack}
+          />
+          <CheckoutItemsCard lines={resolvedLines} />
+        </View>
+
+        {shownBill ? (
+          <CartBillSummary
+            bill={shownBill}
+            itemTotalLabel={shownBill === bill ? undefined : "Item total"}
+          />
         ) : null}
 
         {!waiting && orderItems == null ? (
-          <Text className="mx-4 mb-4 text-[13px] text-pillfly-ink">{MISSING_ITEM_MESSAGE}</Text>
+          <Text style={styles.problem}>{MISSING_ITEM_MESSAGE}</Text>
         ) : null}
-        {error ? <Text className="mx-4 mb-4 text-[13px] text-pillfly-ink">{error}</Text> : null}
+        {error ? <Text style={styles.problem}>{error}</Text> : null}
+
+        <View style={styles.trust}>
+          <CartTrustNote kind="checkout" />
+        </View>
       </ScrollView>
 
-      <View className="flex-row items-center justify-between border-t border-pillfly-line bg-pillfly-surface px-4 py-3">
-        <Text className="text-[20px] font-bold text-pillfly-ink">
-          {displayTotal != null ? formatInr(displayTotal) : ""}
-        </Text>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={buttonLabel}
-          disabled={!canPay}
-          onPress={onContinue}
-          className={`min-w-[190px] flex-row items-center justify-center rounded-xl bg-pillfly-primary px-4 py-3.5 ${
-            canPay ? "active:opacity-90" : "opacity-60"
-          }`}
-        >
-          <Text className="text-[14px] font-bold text-white">{buttonLabel}</Text>
-        </Pressable>
-      </View>
-    </SafeAreaView>
+      <CheckoutPayFooter
+        total={displayTotal}
+        savings={shownBill === bill && bill ? bill.savingsTotal : 0}
+        busyLabel={busyLabel}
+        disabled={!canPay}
+        onPay={onContinue}
+      />
+
+      <AddressPickerSheet {...addressSheetProps} />
+    </View>
   );
 }
+
+// Design "08 – Checkout": content 16 under the header, sections 24 apart, trust line 18
+// under the bill.
+const styles = StyleSheet.create({
+  page: {
+    flex: 1,
+    backgroundColor: colors.background,
+  },
+  scroll: {
+    flex: 1,
+  },
+  content: {
+    gap: 24,
+    paddingTop: 16,
+    paddingHorizontal: 20,
+    paddingBottom: 24,
+  },
+  trust: {
+    marginTop: -6,
+  },
+  problem: {
+    marginTop: -12,
+    paddingVertical: 10,
+    paddingHorizontal: 14,
+    borderRadius: 12,
+    overflow: "hidden",
+    color: colors.textDanger,
+    backgroundColor: colors.dangerTint,
+    fontSize: 13,
+    lineHeight: 18,
+    fontWeight: "600",
+  },
+  message: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 32,
+  },
+  messageTitle: {
+    textAlign: "center",
+    color: colors.textPrimary,
+    fontSize: 18,
+    lineHeight: 23,
+    fontWeight: "800",
+  },
+  done: {
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 32,
+    backgroundColor: colors.surface,
+  },
+  doneIcon: {
+    width: 72,
+    height: 72,
+    borderRadius: 36,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: colors.accentTint,
+  },
+  doneTitle: {
+    marginTop: 20,
+    textAlign: "center",
+    color: colors.textPrimary,
+    fontSize: 22,
+    lineHeight: 27,
+    fontWeight: "800",
+    letterSpacing: -0.3,
+  },
+  doneBody: {
+    marginTop: 6,
+    textAlign: "center",
+    color: colors.textSecondary,
+    fontSize: 13,
+    lineHeight: 18,
+    fontWeight: "500",
+  },
+  doneTotal: {
+    marginTop: 10,
+    color: colors.textPrimary,
+    fontSize: 20,
+    lineHeight: 24,
+    fontWeight: "800",
+  },
+  primaryButton: {
+    marginTop: 24,
+    height: 52,
+    minWidth: 180,
+    paddingHorizontal: 24,
+    borderRadius: 16,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: colors.primary,
+  },
+  primaryButtonText: {
+    color: colors.textInverse,
+    fontSize: 15,
+    lineHeight: 18,
+    fontWeight: "700",
+  },
+});

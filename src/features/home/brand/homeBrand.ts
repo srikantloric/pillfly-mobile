@@ -61,8 +61,11 @@ export const HOME_HEADER_COLORS = {
   searchDivider: '#DDE8EA',
 } as const;
 
+/** Express delivery promise, shown on Home and in the cart. */
+export const DELIVERY_ETA_MINUTES = 30;
+
 /** "Delivery ETA Chip" next to the cart. */
-export const HOME_DELIVERY_ETA = '30 min';
+export const HOME_DELIVERY_ETA = `${DELIVERY_ETA_MINUTES} min`;
 
 export type HomeQuickPick = {
   label: string;
