@@ -7,6 +7,7 @@ import { Text } from '@/components/ui/Text';
 import { isCustomerAddress, type AddressLabel } from '@/features/address/types/address.types';
 import { useCartStore } from '@/features/cart';
 import { HOME_DELIVERY_ETA, HOME_HEADER_COLORS } from '@/features/home/brand/homeBrand';
+import { shortPlaceName, useLocationStore } from '@/features/location';
 import { navigateToSharedRoute } from '@/navigation/navigateShared';
 
 import { HEADER_HIT_SLOP, HOME_HEADER_SCROLL } from '@/components/header/appHeader.constants';
@@ -38,9 +39,10 @@ const ADDRESS_LABEL_TEXT: Record<AddressLabel, string> = {
   OTHER: 'Other',
 };
 
-function formatDeliveryAddress(address: unknown): string {
+/** A saved address wins; otherwise the detected current location; otherwise a prompt. */
+function formatDeliveryAddress(address: unknown, currentPlace?: string): string {
   if (!isCustomerAddress(address)) {
-    return 'Select location';
+    return currentPlace ? `Current location · ${currentPlace}` : 'Select location';
   }
 
   const line =
@@ -68,7 +70,11 @@ export function HomeHeader({
 }: HomeHeaderProps) {
   const colors = HOME_HEADER_COLORS;
   const deliveryAddress = useCartStore((state) => state.deliveryAddress);
-  const addressText = useMemo(() => formatDeliveryAddress(deliveryAddress), [deliveryAddress]);
+  const currentPlace = useLocationStore((state) => shortPlaceName(state.current));
+  const addressText = useMemo(
+    () => formatDeliveryAddress(deliveryAddress, currentPlace),
+    [currentPlace, deliveryAddress],
+  );
 
   const go = useCallback(
     (route: 'Search' | 'Cart') => {

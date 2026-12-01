@@ -21,6 +21,7 @@ import { HomeBackdrop } from '@/features/home/brand/HomeBackdrop';
 import { HomeHero } from '@/features/home/brand/HomeHero';
 import { HOME_PAGE_BACKGROUND } from '@/features/home/brand/homeBrand';
 import { useCategories } from '@/features/category';
+import { useAskLocationOnHome } from '@/features/location';
 import { productLog } from '@/features/product/api/productLog';
 import { getAppStackNavigation, navigateToSharedRoute } from '@/navigation/navigateShared';
 import type { Category } from '@/types/category.types';
@@ -49,6 +50,9 @@ export function HomeScreen() {
   const listError = useAddressListStore((state) => state.error);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [deletingId, setDeletingId] = useState<string | undefined>();
+
+  // First Home visit after login asks for location and sets it as the current location.
+  useAskLocationOnHome();
 
   useFocusEffect(
     useCallback(() => {

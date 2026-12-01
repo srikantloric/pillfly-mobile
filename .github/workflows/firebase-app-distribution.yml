@@ -44,6 +44,10 @@ jobs:
 
       - name: Build release APK
         working-directory: android
+        env:
+          # Google Maps / Geocoding / Places key (repo secret). Read by android/app/build.gradle;
+          # without it the build still works but the Add Address map and lookup are off.
+          MAPS_API_KEY: ${{ secrets.MAPS_API_KEY }}
         run: bash ./gradlew assembleRelease --build-cache
 
       - name: Upload to Firebase App Distribution
